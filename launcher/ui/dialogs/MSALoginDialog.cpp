@@ -75,8 +75,8 @@ MSALoginDialog::MSALoginDialog(QWidget* parent) : QDialog(parent), ui(new Ui::MS
     ui->setupUi(this);
 
     if (APPLICATION->getMSAClientID() == "c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb") {
-        auto* registrationNotice = new QLabel(tr("Microsoft sign-in uses Prism Launcher's application registration. "
-                                                 "The consent page may show Prism Launcher, not Lumen."), this);
+        auto* registrationNotice = new QLabel(tr("Microsoft sign-in uses %1's application registration. "
+                                                 "The consent page may show %1, not Lumen.").arg(QStringLiteral("Prism Launcher")), this);
         registrationNotice->setObjectName("sharedMicrosoftRegistrationNotice");
         registrationNotice->setWordWrap(true);
         registrationNotice->setTextFormat(Qt::PlainText);

@@ -11,6 +11,7 @@
 #include "meta/BaseEntity.h"
 #include "meta/LumenMetadata.h"
 #include "translations/LumenTranslator.h"
+#include "translations/CatalogTranslator.h"
 
 class ExampleTranslator final : public QTranslator {
    public:
@@ -133,6 +134,17 @@ class LumenBrandingTest : public QObject {
         LumenTranslator translator(std::make_unique<ExampleTranslator>());
         QCOMPARE(translator.translate("AboutDialog", "Freesm Launcher Developers"), QString("Freesm Launcher Developers"));
         QCOMPARE(translator.translate("Other", "https://freesmlauncher.org"), QString("https://freesmlauncher.org"));
+    }
+    void sharedMicrosoftRegistrationNameSurvivesTranslation()
+    {
+        for (const auto* language : { "en_US", "ru", "uk" }) {
+            LumenTranslator translator(std::make_unique<CatalogTranslator>(QString::fromLatin1(language)));
+            const auto notice = translator.translate("MSALoginDialog",
+                "Microsoft sign-in uses %1's application registration. The consent page may show %1, not Lumen.")
+                .arg(QStringLiteral("Prism Launcher"));
+            QCOMPARE(notice.count(QStringLiteral("Prism Launcher")), 2);
+            QVERIFY(!notice.contains(QStringLiteral("%1")));
+        }
     }
 };
 
