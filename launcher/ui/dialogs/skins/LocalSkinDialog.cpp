@@ -8,6 +8,8 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QGridLayout>
+#include <QGroupBox>
 #include <QLabel>
 #include <QPushButton>
 #include <QSaveFile>
@@ -58,7 +60,35 @@ LocalSkinDialog::LocalSkinDialog(const QString& directory, const QString& player
     form->addRow(tr("Paint layer"),layer);
     auto* view=new QComboBox(controls);view->addItems({tr("3D model"),tr("2D texture")});view->setObjectName("localSkinView");
     form->addRow(tr("View"),view);
-    auto* showOverlay=new QCheckBox(tr("Show outer layer"),controls);showOverlay->setChecked(true);form->addRow(showOverlay);
+    auto* showBase=new QCheckBox(tr("Show base layer"),controls);showBase->setObjectName("localSkinShowBase");showBase->setChecked(true);form->addRow(showBase);
+    auto* showOverlay=new QCheckBox(tr("Show outer layer"),controls);showOverlay->setObjectName("localSkinShowOverlay");showOverlay->setChecked(true);form->addRow(showOverlay);
+    auto* parts=new QGroupBox(tr("Visibility"),controls);parts->setObjectName("localSkinParts");
+    parts->setAccessibleName(tr("Body part visibility"));
+    auto* visibility=new QGridLayout(parts);visibility->setContentsMargins(8,16,8,8);visibility->setHorizontalSpacing(6);
+    visibility->setColumnStretch(0,1);
+    const auto heading=[&](const QString& text,int column,int span=1){
+        auto* label=new QLabel(text,parts);label->setWordWrap(true);visibility->addWidget(label,0,column,1,span);
+    };
+    heading(tr("Body part"),0);heading(tr("Base"),1);heading(tr("Outer"),2);
+    const QStringList partNames{tr("Head"),tr("Torso"),tr("Right arm"),tr("Left arm"),tr("Right leg"),tr("Left leg")};
+    struct PartControls { LocalSkinCanvas::BodyPart part;QCheckBox* base;QCheckBox* outer; };
+    QVector<PartControls> partControls;
+    for(int i=0;i<partNames.size();++i){
+        const auto check=[&](const QString& suffix,const QString& name,int column){
+            auto* box=new QCheckBox(parts);box->setChecked(true);
+            box->setObjectName("localSkinPart"+suffix+QString::number(i));
+            box->setAccessibleName(name);box->setToolTip(name);
+            visibility->addWidget(box,i+1,column,Qt::AlignCenter);return box;
+        };
+        auto* label=new QLabel(partNames[i],parts);label->setWordWrap(true);
+        label->setObjectName("localSkinPartLabel"+QString::number(i));visibility->addWidget(label,i+1,0);
+        auto* base=check("Base",partNames[i]+" — "+tr("Base"),1);label->setBuddy(base);
+        auto* outer=check("Outer",partNames[i]+" — "+tr("Outer layer"),2);
+        partControls.append({static_cast<LocalSkinCanvas::BodyPart>(i),base,outer});
+    }
+    parts->setToolTip(tr("Hide a body part or either layer without changing the PNG."));
+    form->addRow(parts);
+    auto* showAll=new QPushButton(tr("Show all"),controls);showAll->setObjectName("localSkinShowAll");showAll->setAutoDefault(false);form->addRow(showAll);
     auto* grid=new QCheckBox(tr("Pixel grid"),controls);form->addRow(grid);
     auto* reset=new QPushButton(tr("Reset camera"),controls);reset->setAutoDefault(false);form->addRow(reset);
     auto* hint=new QLabel(tr("Drag to rotate; right drag works with any tool. Wheel zooms, middle drag pans. Paint on the model or its 2D texture."),controls);
@@ -67,10 +97,10 @@ LocalSkinDialog::LocalSkinDialog(const QString& directory, const QString& player
     privacy->setObjectName("localSkinPrivacy");
     privacy->setWordWrap(true);form->addRow(privacy);
     controls->setMinimumWidth(200);
-    controlsScroll->setMinimumWidth(230);controlsScroll->setMaximumWidth(340);
+    controlsScroll->setMinimumWidth(305);controlsScroll->setMaximumWidth(400);
     controlsScroll->setWidget(controls);
     auto* canvas=new LocalSkinCanvas(split);
-    split->addWidget(controlsScroll);split->addWidget(canvas);split->setStretchFactor(1,1);split->setSizes({230,700});
+    split->addWidget(controlsScroll);split->addWidget(canvas);split->setStretchFactor(1,1);split->setSizes({315,620});
     layout->addWidget(split,1);
     auto* error=new QLabel(this);error->setObjectName("localSkinError");error->setTextFormat(Qt::PlainText);error->setWordWrap(true);layout->addWidget(error);
     auto* footer=new QHBoxLayout;
@@ -98,8 +128,17 @@ LocalSkinDialog::LocalSkinDialog(const QString& directory, const QString& player
     connect(tool,&QComboBox::currentIndexChanged,this,[canvas](int index){canvas->setTool(LocalSkinCanvas::Tool(index));});
     connect(brush,&QSpinBox::valueChanged,canvas,&LocalSkinCanvas::setBrushSize);
     connect(model,&QComboBox::currentIndexChanged,this,[canvas](int index){canvas->setSlim(index==1);});
-    connect(layer,&QComboBox::currentIndexChanged,this,[canvas,showOverlay](int index){canvas->setOverlay(index==1);if(index==1)showOverlay->setChecked(true);});
+    connect(layer,&QComboBox::currentIndexChanged,this,[canvas,showBase,showOverlay](int index){canvas->setOverlay(index==1);(index==1?showOverlay:showBase)->setChecked(true);});
+    connect(showBase,&QCheckBox::toggled,canvas,&LocalSkinCanvas::setShowBase);
     connect(showOverlay,&QCheckBox::toggled,canvas,&LocalSkinCanvas::setShowOverlay);
+    for(const auto& row:partControls){
+        connect(row.base,&QCheckBox::toggled,canvas,[canvas,part=row.part](bool visible){canvas->setPartLayerVisible(part,false,visible);});
+        connect(row.outer,&QCheckBox::toggled,canvas,[canvas,part=row.part](bool visible){canvas->setPartLayerVisible(part,true,visible);});
+    }
+    connect(showAll,&QPushButton::clicked,this,[parts,showBase,showOverlay]{
+        showBase->setChecked(true);showOverlay->setChecked(true);
+        for(auto* box:parts->findChildren<QCheckBox*>())box->setChecked(true);
+    });
     connect(grid,&QCheckBox::toggled,canvas,&LocalSkinCanvas::setGrid);
     connect(view,&QComboBox::currentIndexChanged,this,[canvas](int index){canvas->setFlat(index==1);canvas->resetView();});
     connect(reset,&QPushButton::clicked,canvas,&LocalSkinCanvas::resetView);

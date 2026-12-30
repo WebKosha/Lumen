@@ -15,7 +15,7 @@ ROOT_FILES = {
     "BRAND-ASSETS-NOTICE.md", "COMPONENT-METADATA-NOTICE.md", "MULTIMEDIA-NOTICE.md",
     "TRANSLATIONS-LICENSE.txt", "TRANSLATIONS-NOTICE.md",
     "MINECRAFT-COMMON-OPTIONS.md",
-    "skin-loaders.zip", "LOCAL-SKINS.md",
+    "skin-loaders.zip", "LOCAL-SKINS.md", "ACCOUNTS.md",
 }
 PLUGIN_DIRS = {"iconengines", "imageformats", "multimedia", "platforms", "styles", "tls"}
 JARS = {"JavaCheck.jar", "NewLaunch.jar", "NewLaunchLegacy.jar"}
@@ -81,7 +81,7 @@ def validate_runtime(root: Path) -> list[Path]:
 
 
 def make_payload(runtime: Path, output: Path, version: str, manifest: Path, include: Path) -> None:
-    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+    if not re.fullmatch(r"(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5}))?", version):
         raise ValueError("Invalid release version")
     files = validate_runtime(runtime)
     if output.exists() and (not output.is_dir() or any(output.iterdir())):

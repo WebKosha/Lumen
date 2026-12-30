@@ -3,6 +3,7 @@ include(ECMMarkAsTest)
 include(ECMMarkNonGuiExecutable)
 
 set(TEST_SOURCES
+    LumenOAuth_test.cpp
     LocalSkin_test.cpp
     LumenUpdates_test.cpp
     LumenAppearance_test.cpp

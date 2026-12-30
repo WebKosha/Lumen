@@ -59,6 +59,7 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PORTABLE-README.txt') -Destinat
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'docs\MCP.md') -Destination (Join-Path $Destination 'MCP.md')
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'docs\MINECRAFT-COMMON-OPTIONS.md') -Destination (Join-Path $Destination 'MINECRAFT-COMMON-OPTIONS.md')
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'docs\LOCAL-SKINS.md') -Destination (Join-Path $Destination 'LOCAL-SKINS.md')
+Copy-Item -LiteralPath (Join-Path $sourceRoot 'docs\ACCOUNTS.md') -Destination (Join-Path $Destination 'ACCOUNTS.md')
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'docs\BRAND-ASSETS-NOTICE.md') -Destination (Join-Path $Destination 'BRAND-ASSETS-NOTICE.md')
 
 if ($executables[0].Name -ne 'lumen.exe') { throw 'Rebranded package must contain lumen.exe, not an inherited executable.' }

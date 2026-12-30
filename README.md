@@ -1,42 +1,24 @@
+<p align="center"><img src="program_info/branding/lumen.png" width="96" alt="Lumen"></p>
+
 # Lumen
 
-Независимый лаунчер Minecraft Java для Windows на основе Freesm Launcher /
-Prism Launcher. Текущая ветка — **1.0.6**, C++/Qt 6; Java используется для
-запуска игры и экспериментальных адаптеров локальных скинов.
+Minecraft Java launcher for Windows.
 
-## Возможности
+[Download](https://github.com/WebKosha/Lumen/releases/latest) ·
+[Issues](https://github.com/WebKosha/Lumen/issues) ·
+[Telegram](https://t.me/Project_Lumen)
 
-- Отдельные сборки Minecraft, загрузчики модов, настройки Java и памяти.
-- Каталог Modrinth и интеграция CurseForge; для CurseForge нужен свой API key.
-- Microsoft, Ely.by и локальные профили. Для сетевых сервисов могут требоваться
-  собственные client ID; лаунчер не предоставляет чужие учётные данные.
-- AMOLED по умолчанию, редакторы темы и фона с предпросмотром, русский,
-  английский и украинский интерфейс.
-- У выбора шрифта — стрелка списка и импорт TTF/OTF в данные Lumen, без
-  системной установки. Колесо не меняет закрытые поля настроек.
-- Редактор локального PNG-скина: модель/развёртка, рисование, слои,
-  отмена/повтор и экспорт. Экспериментальный резервный мод и обмен по LAN
-  включаются отдельно для сборки. Подробнее: [LOCAL-SKINS.md](docs/LOCAL-SKINS.md).
-- Локальный MCP-сервер для подключаемого помощника. Изначально выключен,
-  права запрещены; пользователь управляет доступом. [Документация MCP](docs/MCP.md).
-- Проверка обновлений с GitHub и установка только с подтверждением.
+- Separate instances, mod loaders, Java and memory settings.
+- Modrinth and CurseForge integration.
+- Microsoft, Ely.by and offline profiles.
+- Local PNG skin editor and optional LAN skin sharing.
+- MCP tools for crash analysis and instance management.
 
-## Установка
+CurseForge requires an API key. Skin adapters are experimental.
+[Account details](docs/ACCOUNTS.md) · [Skin guide](docs/LOCAL-SKINS.md) · [MCP](docs/MCP.md)
 
-Используйте `Lumen-Setup-1.0.6.exe` из релиза. Программа ставится для текущего
-пользователя, данные хранятся отдельно в `%APPDATA%\Lumen`. Удаление программы
-не удаляет миры, аккаунты и настройки. Старые портативные копии не меняются.
-Бинарные файлы пока не подписаны: Windows может показать стандартное
-предупреждение о неизвестном издателе.
+Solo-developed. Bug reports and suggestions are welcome in Issues;
+pull requests are not accepted.
 
-## Сборка и ограничения
-
-Инструкции: [docs/INSTALLER.md](docs/INSTALLER.md), скрипты — `scripts/lumen/`.
-Исходники адаптеров скинов — `skin-loaders/`; собранная матрица лежит в
-`program_info/skin-loaders.zip` с SHA-256-манифестом. Не все сочетания игры и
-загрузчика проверены запуском: отметка «экспериментально» намеренная. Наличие
-адаптера не является гарантией совместимости со всеми модпаками.
-
-Lumen не является официальным продуктом Mojang или Microsoft. Лицензия —
-[GPL-3.0-only](LICENSE); исходные авторы и лицензии зависимостей сохранены в
-[COPYING.md](docs/COPYING.md) и документации. Чат: https://t.me/Project_Lumen.
+Based on Freesm Launcher and Prism Launcher. [GPL-3.0-only](LICENSE) ·
+[Credits](docs/COPYING.md). Not affiliated with Mojang or Microsoft.

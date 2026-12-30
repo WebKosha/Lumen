@@ -1,4 +1,4 @@
-# Lumen 1.0.5: updates from WebKosha/Lumen
+# Lumen updates from WebKosha/Lumen
 
 ## User flow
 
@@ -16,7 +16,7 @@ automatic checks. Checks never download or execute an application update.
 An **installed Windows copy** offers these steps:
 
 1. Check the latest published stable release through the official GitHub API.
-2. Download the matching `Lumen-Setup-X.Y.Z.exe` on explicit request.
+2. Download the matching `Lumen-Setup-X.Y.exe` or `Lumen-Setup-X.Y.Z.exe` on explicit request.
 3. Verify its exact size and SHA-256. No file is executable through the updater
    until verification succeeds. Cancellation/failed checks leave the program
    and its data unchanged.
@@ -39,10 +39,11 @@ Only this fixed endpoint is queried, without a token or other credentials:
 
 `https://api.github.com/repos/WebKosha/Lumen/releases/latest`
 
-On 2026-12-30 the public endpoint returned HTTP 404. This can mean the repository
+An HTTP 404 from this endpoint can mean the repository
 does not exist, is private, or has no public releases. The launcher explains
 this rather than claiming it is up to date or switching to someone else's
-repository. Nothing has been published to GitHub by this development session.
+repository. A release in a private repository is not available through this
+unauthenticated public endpoint; the launcher does not embed GitHub credentials.
 
 To make an update available, the repository maintainer publishes a non-draft,
 non-prerelease release, with a tag such as `v1.0.6` or `1.0.6`. Attach:

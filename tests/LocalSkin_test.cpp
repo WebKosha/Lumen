@@ -11,6 +11,8 @@
 #include <QScrollBar>
 #include <QScrollArea>
 #include <QLabel>
+#include <QCheckBox>
+#include <QGroupBox>
 #include <QWheelEvent>
 #include "minecraft/skins/LocalSkin.h"
 #include "ui/dialogs/skins/LocalSkinCanvas.h"
@@ -19,6 +21,7 @@
 #include "ui/themes/CustomFonts.h"
 #include "ui/dialogs/ThemeEditorDialog.h"
 #include "minecraft/skins/SkinLoaderArchive.h"
+#include "translations/CatalogTranslator.h"
 
 class LocalSkinTest : public QObject {
     Q_OBJECT
@@ -149,10 +152,115 @@ private slots:
             QTest::mouseClick(&canvas,Qt::LeftButton,Qt::NoModifier,point);
             QCOMPARE(canvas.image().pixelColor(*pixel),QColor(Qt::red));
             canvas.undo();QCOMPARE(canvas.image(),before);canvas.redo();QCOMPARE(canvas.image().pixelColor(*pixel),QColor(Qt::red));
-            canvas.setFlat(true);canvas.resetView();QVERIFY(canvas.texturePixel({300,300}));
+            canvas.setFlat(true);canvas.resetView();QVERIFY(canvas.texturePixel({102,102}));
             canvas.setGrid(true);QVERIFY(!canvas.grab().isNull());
         }
         qApp->setPalette(oldPalette);qApp->setStyleSheet(oldStyle);
+    }
+    void hiddenPartsAndLayersAreNotPaintTargets()
+    {
+        using Part=LocalSkinCanvas::BodyPart;
+        LocalSkinCanvas canvas;canvas.resize(640,640);canvas.setFlat(true);
+        const auto original=canvas.image();canvas.setTool(LocalSkinCanvas::Tool::Brush);canvas.setColor(Qt::red);
+        const auto point=[](int x,int y){return QPoint(qRound(12+(x+.5)*616/64.),qRound(12+(y+.5)*616/64.));};
+        const auto arm=point(45,25),outerArm=point(45,41),torso=point(22,25);
+        QCOMPARE(canvas.texturePixel(arm),std::optional<QPoint>(QPoint(45,25)));
+        QTest::mouseClick(&canvas,Qt::LeftButton,Qt::NoModifier,torso);
+        const auto painted=canvas.image();QVERIFY(painted!=original);
+        canvas.setPartVisible(Part::RightArm,false);
+        QVERIFY(!canvas.texturePixel(arm));QTest::mouseClick(&canvas,Qt::LeftButton,Qt::NoModifier,arm);
+        QCOMPARE(canvas.image(),painted);
+        canvas.setOverlay(true);QVERIFY(!canvas.texturePixel(outerArm));
+        canvas.setPartVisible(Part::RightArm,true);QVERIFY(canvas.texturePixel(outerArm));
+        canvas.setPartLayerVisible(Part::RightArm,true,false);QVERIFY(!canvas.texturePixel(outerArm));
+        canvas.setOverlay(false);QVERIFY(canvas.texturePixel(arm));
+        canvas.setShowBase(false);QVERIFY(!canvas.texturePixel(torso));
+        canvas.setOverlay(true);QVERIFY(canvas.texturePixel(point(22,41)));
+        canvas.setShowOverlay(false);QVERIFY(!canvas.texturePixel(point(22,41)));
+        // Visibility changes and clicks on hidden texels do not pollute undo.
+        QCOMPARE(canvas.image(),painted);canvas.undo();QCOMPARE(canvas.image(),original);
+        canvas.redo();QCOMPARE(canvas.image(),painted);
+    }
+    void everyLimbCanBeIsolatedIn3D_data()
+    {
+        QTest::addColumn<bool>("slim");
+        QTest::newRow("classic")<<false;QTest::newRow("slim")<<true;
+    }
+    void everyLimbCanBeIsolatedIn3D()
+    {
+        QFETCH(bool,slim);
+        using Part=LocalSkinCanvas::BodyPart;
+        LocalSkinCanvas canvas;canvas.resize(600,600);canvas.setSlim(slim);
+        QImage opaque(64,64,QImage::Format_ARGB32);opaque.fill(Qt::blue);canvas.setImage(opaque);
+        const auto hasTarget=[&]{
+            for(int y=40;y<570;y+=16)for(int x=40;x<570;x+=16)if(canvas.texturePixel({x,y}))return true;
+            return false;
+        };
+        for(int index=0;index<int(Part::Count);++index)canvas.setPartVisible(Part(index),false);
+        QVERIFY(!hasTarget());
+        for(int index=0;index<int(Part::Count);++index){
+            const auto part=Part(index);canvas.setPartVisible(part,true);
+            canvas.setOverlay(false);
+            QVERIFY(!hasTarget()); // The opaque outer shell blocks base painting.
+            canvas.setShowOverlay(false);QVERIFY(hasTarget());
+            canvas.setPartLayerVisible(part,false,false);QVERIFY(!hasTarget());
+            canvas.setPartLayerVisible(part,false,true);canvas.setShowOverlay(true);
+            canvas.setOverlay(true);QVERIFY(hasTarget());
+            canvas.setPartLayerVisible(part,true,false);QVERIFY(!hasTarget());
+            canvas.setPartLayerVisible(part,true,true);canvas.setPartVisible(part,false);
+        }
+        QCOMPARE(canvas.image(),opaque);
+    }
+    void dialogVisibilityControlsRestoreWithoutEditingPng()
+    {
+        QTemporaryDir directory;LocalSkinDialog dialog(directory.filePath("skin"),"Tester");
+        auto* canvas=dialog.findChild<LocalSkinCanvas*>();
+        auto* parts=dialog.findChild<QGroupBox*>("localSkinParts");
+        auto* base=dialog.findChild<QCheckBox*>("localSkinShowBase");
+        auto* outer=dialog.findChild<QCheckBox*>("localSkinShowOverlay");
+        auto* all=dialog.findChild<QPushButton*>("localSkinShowAll");
+        QVERIFY(canvas&&parts&&base&&outer&&all);QCOMPARE(parts->findChildren<QCheckBox*>().size(),12);
+        QVERIFY(parts->findChildren<QAbstractScrollArea*>().isEmpty());
+        const auto original=canvas->image();
+        for(int row=0;row<6;++row){
+            auto* foundation=parts->findChild<QCheckBox*>("localSkinPartBase"+QString::number(row));
+            auto* layer=parts->findChild<QCheckBox*>("localSkinPartOuter"+QString::number(row));
+            auto* label=parts->findChild<QLabel*>("localSkinPartLabel"+QString::number(row));
+            QVERIFY(foundation&&layer&&label);QVERIFY(label->wordWrap());
+            QVERIFY(!parts->findChild<QCheckBox*>("localSkinPart"+QString::number(row)));
+            const auto part=LocalSkinCanvas::BodyPart(row);layer->setChecked(false);
+            QVERIFY(canvas->isPartVisible(part,false));QVERIFY(!canvas->isPartVisible(part,true));
+            foundation->setChecked(false);QVERIFY(!canvas->isPartVisible(part,false));
+        }
+        base->setChecked(false);outer->setChecked(false);all->click();
+        for(int row=0;row<6;++row)for(bool overlay:{false,true})QVERIFY(canvas->isPartVisible(LocalSkinCanvas::BodyPart(row),overlay));
+        QCOMPARE(canvas->image(),original);dialog.reject();QVERIFY(!QFileInfo::exists(directory.filePath("skin")));
+    }
+    void visibilityGridHasNoClippedNamesOrNestedScrollbars_data()
+    {
+        QTest::addColumn<QString>("language");
+        for(const auto* language:{"en_US","ru","uk"})QTest::newRow(language)<<QString(language);
+    }
+    void visibilityGridHasNoClippedNamesOrNestedScrollbars()
+    {
+        QFETCH(QString,language);CatalogTranslator translator(language);
+        QCoreApplication::installTranslator(&translator);
+        const auto oldStyle=qApp->styleSheet();qApp->setStyleSheet(LumenThemeData().styleSheet());
+        const auto restore=qScopeGuard([&]{qApp->setStyleSheet(oldStyle);QCoreApplication::removeTranslator(&translator);});
+        QTemporaryDir directory;LocalSkinDialog dialog(directory.path(),"Tester");
+        dialog.resize(640,450);dialog.show();QApplication::processEvents();
+        QCOMPARE(dialog.width(),640);
+        auto* parts=dialog.findChild<QGroupBox*>("localSkinParts");
+        auto* scroll=dialog.findChild<QScrollArea*>("localSkinControls");QVERIFY(parts&&scroll);
+        QVERIFY(parts->findChildren<QAbstractScrollArea*>().isEmpty());
+        QCOMPARE(scroll->horizontalScrollBar()->maximum(),0);
+        for(int i=0;i<6;++i){
+            auto* label=parts->findChild<QLabel*>("localSkinPartLabel"+QString::number(i));QVERIFY(label);
+            const auto text=label->fontMetrics().boundingRect(QRect(0,0,label->width(),1000),Qt::TextWordWrap,label->text());
+            QVERIFY2(text.height()<=label->height(),qPrintable(label->text()));
+            QVERIFY(label->geometry().right()<parts->width());
+        }
+        dialog.reject();
     }
 };
 QTEST_MAIN(LocalSkinTest)

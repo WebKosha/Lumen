@@ -35,18 +35,22 @@
 
 #pragma once
 #include <QObject>
+#include <QTimer>
 
 #include "minecraft/auth/AuthStep.h"
 #include "minecraft/auth/OAuth2ServerInfo.h"
 
 #include <QtNetworkAuth/qoauth2authorizationcodeflow.h>
+class QOAuthHttpServerReplyHandler;
 class OAuth2AuthCodeStep : public AuthStep {
     Q_OBJECT
    public:
-    explicit OAuth2AuthCodeStep(AccountData* data, OAuth2ServerInfo info, bool silent = false);
+    explicit OAuth2AuthCodeStep(AccountData* data, OAuth2ServerInfo info, bool silent = false,
+                                QNetworkAccessManager* network = nullptr);
     virtual ~OAuth2AuthCodeStep() noexcept = default;
 
     void perform() override;
+    void abort() override;
 
     QString describe() override;
 
@@ -57,4 +61,8 @@ class OAuth2AuthCodeStep : public AuthStep {
     bool m_silent;
     OAuth2ServerInfo m_info;
     QOAuth2AuthorizationCodeFlow m_oauth2;
+    QOAuthHttpServerReplyHandler* m_replyHandler = nullptr;
+    QTimer m_timeout;
+    bool m_cancelled = false;
+    bool m_finished = false;
 };

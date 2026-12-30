@@ -23,6 +23,7 @@
 #include <QSpinBox>
 #include <QSlider>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QWheelEvent>
 #include <QStandardItemModel>
 #include <QTableView>
@@ -51,6 +52,7 @@
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/widgets/BackgroundSettingsWidget.h"
 #include "ui/widgets/VersionListView.h"
+#include "ui/widgets/EditableLabel.h"
 #include "ui/setupwizard/SetupWizard.h"
 #include "ui/setupwizard/LoginWizardPage.h"
 #include "translations/CatalogTranslator.h"
@@ -102,6 +104,57 @@ class LumenAppearanceTest : public QObject {
         Q_INIT_RESOURCE(flat_white);
         Q_INIT_RESOURCE(flat);
         Q_INIT_RESOURCE(backgrounds);
+    }
+    void instanceNameIncludesStylePaddingAndWrappedLines_data()
+    {
+        QTest::addColumn<int>("fontSize");
+        QTest::addColumn<QString>("name");
+        for (int points : { 9, 12, 18 }) {
+            QTest::newRow(qPrintable(QString("empty-selection-%1").arg(points))) << points << QString("No Instance Selected");
+            QTest::newRow(qPrintable(QString("cyrillic-%1").arg(points))) << points << QString("Сборка Minecraft 1.20.1 с модами");
+            QTest::newRow(qPrintable(QString("unbroken-%1").arg(points))) << points << QString(60, QChar('W'));
+        }
+    }
+    void instanceNameIncludesStylePaddingAndWrappedLines()
+    {
+        QFETCH(int,fontSize);QFETCH(QString,name);
+        const auto oldStyle=qApp->styleSheet();qApp->setStyleSheet(LumenThemeData().styleSheet());
+        const auto restore=qScopeGuard([&]{qApp->setStyleSheet(oldStyle);});
+        QWidget window;window.resize(200,650);
+        auto* layout=new QVBoxLayout(&window);
+        auto* label=new EditableLabel(&window);
+        QFont font=label->font();font.setPointSize(fontSize);label->setFont(font);
+        layout->addWidget(label);layout->addStretch();label->setText(name);window.show();
+        auto* edit=label->findChild<QTextEdit*>();QVERIFY(edit);
+        const auto fits=[&]{return edit->document()->size().height()<=edit->viewport()->height()+0.5;};
+        QTRY_VERIFY2(fits(),qPrintable(QString("Document %1, viewport %2, editor %3")
+            .arg(edit->document()->size().height()).arg(edit->viewport()->height()).arg(edit->height())));
+        QTRY_COMPARE(edit->verticalScrollBar()->maximum(),0);
+        QCOMPARE(edit->horizontalScrollBar()->maximum(),0);
+        QVERIFY(label->height()>=edit->height());
+        const int wideHeight=edit->height();window.resize(155,650);
+        QTRY_VERIFY(fits());QVERIFY(edit->height()>=wideHeight);
+        label->setEnabled(false);QTRY_VERIFY(fits());
+        label->setEnabled(true);font.setPointSize(fontSize+2);label->setFont(font);QTRY_VERIFY(fits());
+    }
+    void instanceNameCommitCancelAndQueuedResizeAreSafe()
+    {
+        QWidget window;auto* layout=new QVBoxLayout(&window);
+        auto* label=new EditableLabel(&window);layout->addWidget(label);
+        auto* other=new QLineEdit(&window);layout->addWidget(other);
+        label->setText("Original");window.show();
+        auto* edit=label->findChild<QTextEdit*>();QVERIFY(edit);
+        QSignalSpy changes(label,&EditableLabel::textChanged);
+        edit->setFocus();QTRY_VERIFY(edit->hasFocus());QApplication::processEvents();
+        QTest::keyClick(edit,Qt::Key_A,Qt::ControlModifier);QTest::keyClicks(edit,"New name");
+        QTest::keyClick(edit,Qt::Key_Return);QTRY_COMPARE(changes.size(),1);
+        QCOMPARE(changes.at(0).at(0).toString(),QString("New name"));
+        edit->setFocus();QTRY_VERIFY(edit->hasFocus());QApplication::processEvents();
+        QTest::keyClick(edit,Qt::Key_A,Qt::ControlModifier);QTest::keyClicks(edit,"Cancelled name");
+        QTest::keyClick(edit,Qt::Key_Escape);QCOMPARE(edit->toPlainText(),QString("New name"));
+        QCOMPARE(changes.size(),1);
+        // A pending resize must not capture a destroyed editor.
+        label->setText(QString(100,'W'));delete label;QApplication::processEvents();
     }
     void themeRoundTrip()
     {

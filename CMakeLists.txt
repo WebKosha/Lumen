@@ -189,11 +189,14 @@ set(Launcher_LEGACY_FMLLIBS_BASE_URL "https://files.prismlauncher.org/fmllibs/" 
 
 ######## Set version numbers ########
 set(Launcher_VERSION_MAJOR 1)
-set(Launcher_VERSION_MINOR 0)
-set(Launcher_VERSION_PATCH 6)
+set(Launcher_VERSION_MINOR 1)
+set(Launcher_VERSION_PATCH 0)
 set(Launcher_VERSION_CODENAME "")
 
 set(Launcher_VERSION_NAME "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}.${Launcher_VERSION_PATCH}")
+if(Launcher_VERSION_PATCH EQUAL 0)
+    set(Launcher_VERSION_NAME "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}")
+endif()
 set(Launcher_VERSION_NAME4 "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}.${Launcher_VERSION_PATCH}.0")
 set(Launcher_VERSION_NAME4_COMMA "${Launcher_VERSION_MAJOR},${Launcher_VERSION_MINOR},${Launcher_VERSION_PATCH},0")
 
@@ -280,9 +283,18 @@ endif()
 
 # By using this key in your builds you accept the terms of use laid down in
 # https://docs.microsoft.com/en-us/legal/microsoft-identity-platform/terms-of-use
-set(Launcher_MSA_CLIENT_ID "" CACHE STRING "Lumen Microsoft Identity application client ID")
+# Public OAuth identifier, not a client secret. This shared registration belongs
+# to Prism Launcher; see docs/ACCOUNTS.md. A Lumen-owned registration can replace
+# it through this cache variable without changing the authentication code.
+set(Launcher_MSA_CLIENT_ID "c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb" CACHE STRING "Microsoft public OAuth client ID (Prism shared registration by default)")
+if(Launcher_MSA_CLIENT_ID STREQUAL "")
+    set(Launcher_MSA_CLIENT_ID "c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb" CACHE STRING "Microsoft public OAuth client ID (Prism shared registration by default)" FORCE)
+endif()
 
-set(Launcher_ELYBY_CLIENT_ID "" CACHE STRING "Lumen Ely.by application client ID")
+set(Launcher_ELYBY_CLIENT_ID "lumen" CACHE STRING "Lumen Ely.by public Desktop application client ID")
+if(Launcher_ELYBY_CLIENT_ID STREQUAL "")
+    set(Launcher_ELYBY_CLIENT_ID "lumen" CACHE STRING "Lumen Ely.by public Desktop application client ID" FORCE)
+endif()
 
 # By using this key in your builds you accept the terms and conditions laid down in
 # https://support.curseforge.com/en/support/solutions/articles/9000207405-curse-forge-3rd-party-api-terms-and-conditions
@@ -290,10 +302,9 @@ set(Launcher_ELYBY_CLIENT_ID "" CACHE STRING "Lumen Ely.by application client ID
 # This key was issued specifically for Prism Launcher
 set(Launcher_CURSEFORGE_API_KEY "" CACHE STRING "Lumen CurseForge developer API key")
 
-# Existing build directories must not silently retain another project's app IDs
-# after rebranding. Explicitly supplied, different credentials are preserved.
+# Clear unrelated inherited credentials. The Microsoft registration above is
+# deliberately shared; the other integrations still need their own credentials.
 foreach(entry
-    "Launcher_MSA_CLIENT_ID|c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb"
     "Launcher_ELYBY_CLIENT_ID|freesmlauncher"
     "Launcher_DISCORD_CLIENT_ID|1577389262007967906"
     "Launcher_IMGUR_CLIENT_ID|5b97b0713fba4a3"

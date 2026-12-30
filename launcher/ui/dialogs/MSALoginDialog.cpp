@@ -46,6 +46,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QColor>
+#include <QLabel>
 #include <QPainter>
 #include <QPixmap>
 #include <QSize>
@@ -72,6 +73,15 @@ QString formatError(const QString& reason)
 MSALoginDialog::MSALoginDialog(QWidget* parent) : QDialog(parent), ui(new Ui::MSALoginDialog)
 {
     ui->setupUi(this);
+
+    if (APPLICATION->getMSAClientID() == "c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb") {
+        auto* registrationNotice = new QLabel(tr("Microsoft sign-in uses Prism Launcher's application registration. "
+                                                 "The consent page may show Prism Launcher, not Lumen."), this);
+        registrationNotice->setObjectName("sharedMicrosoftRegistrationNotice");
+        registrationNotice->setWordWrap(true);
+        registrationNotice->setTextFormat(Qt::PlainText);
+        ui->verticalLayout_6->insertWidget(0, registrationNotice);
+    }
 
     // make font monospace
     QFont font;

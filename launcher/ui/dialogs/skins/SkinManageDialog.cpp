@@ -17,13 +17,19 @@
  */
 
 #include "SkinManageDialog.h"
+#include "LocalSkinDialog.h"
+#include "minecraft/skins/LocalSkin.h"
+#include "minecraft/auth/AccountList.h"
 #include "net/RPCSink.h"
 #include "ui/dialogs/skins/draw/SkinOpenGLWindow.h"
 #include "ui_SkinManageDialog.h"
 
 #include <FileSystem.h>
 #include <QAction>
+#include <QComboBox>
 #include <QDialog>
+#include <QDialogButtonBox>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QKeyEvent>
@@ -32,6 +38,7 @@
 #include <QMimeDatabase>
 #include <QPainter>
 #include <QUrl>
+#include <QVBoxLayout>
 
 #include "Application.h"
 #include "DesktopServices.h"
@@ -50,6 +57,41 @@
 #include "Json.h"
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/ProgressDialog.h"
+
+bool SkinManageDialog::manageSkin(QWidget* parent,MinecraftAccountPtr account)
+{
+    const auto accounts=APPLICATION->accounts();
+    if(!account)account=accounts->defaultAccount();
+    if(!account && accounts->count()==1)account=accounts->at(0);
+    if(!account && accounts->count()>1){
+        QDialog chooser(parent);chooser.setObjectName("skinAccountChooser");chooser.setWindowTitle(tr("Manage skins"));
+        auto* layout=new QVBoxLayout(&chooser);
+        layout->addWidget(new QLabel(tr("Choose an account for skin management."),&chooser));
+        auto* profiles=new QComboBox(&chooser);profiles->setObjectName("skinAccountChoice");
+        for(int i=0;i<accounts->count();++i)profiles->addItem(accounts->at(i)->displayName(),QVariant::fromValue(accounts->at(i)));
+        layout->addWidget(profiles);
+        auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&chooser);layout->addWidget(buttons);
+        connect(buttons,&QDialogButtonBox::accepted,&chooser,&QDialog::accept);
+        connect(buttons,&QDialogButtonBox::rejected,&chooser,&QDialog::reject);
+        if(chooser.exec()!=QDialog::Accepted)return false;
+        account=profiles->currentData().value<MinecraftAccountPtr>();
+    }
+    const auto explain=[parent](const QString& text){
+        CustomMessageBox::selectable(parent,tr("Manage skins"),text,QMessageBox::Information)->exec();
+    };
+    if(!account){explain(tr("Add an account in Settings > Accounts to manage its skin. An offline profile works for local PNG skins."));return false;}
+    if(account->isActive()){explain(tr("This account is signing in. Please try again when it finishes."));return false;}
+    if(account->accountType()==AccountType::MSA){SkinManageDialog dialog(parent,account);return dialog.exec()==QDialog::Accepted;}
+    if(account->accountType()==AccountType::Elyby){DesktopServices::openUrl(QUrl("https://ely.by/skins"));return false;}
+    if(account->accountType()==AccountType::Offline){
+        const auto directory=QDir(APPLICATION->dataRoot()).filePath("local-skins/"+LocalSkin::profileKey(account->profileId()));
+        LocalSkinDialog dialog(directory,account->profileName(),parent);
+        if(dialog.exec()!=QDialog::Accepted)return false;
+        emit account->changed();return true;
+    }
+    explain(tr("This account provider manages skins on its own website. Select an offline profile to edit a local PNG skin."));
+    return false;
+}
 
 SkinManageDialog::SkinManageDialog(QWidget* parent, MinecraftAccountPtr acct)
     : QDialog(parent), m_acct(acct), m_ui(new Ui::SkinManageDialog), m_list(this, APPLICATION->settings()->get("SkinsDir").toString(), acct)

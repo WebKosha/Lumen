@@ -53,7 +53,7 @@ def fetch(url, cache):
     path = cache / (digest(url.encode()) + '.cache')
     if path.is_file():
         return path.read_bytes()
-    request = urllib.request.Request(url, headers={'User-Agent': 'Lumen/1.0.6 (skin adapter build)'})
+    request = urllib.request.Request(url, headers={'User-Agent': 'Lumen/1.1 (skin adapter build)'})
     with urllib.request.urlopen(request, timeout=40) as response:
         data = response.read(24 * 1024 * 1024 + 1)
     if len(data) > 24 * 1024 * 1024:
@@ -289,10 +289,10 @@ def main():
                             root=legacy_classes if mode=='coremod' else folder
                             mod.writestr(file.relative_to(root).as_posix(),relocate(file.read_bytes()))
                         if mode=='mixin':
-                            mod.writestr('lumen-skins.mixins.json',json.dumps({'required':False,'minVersion':'0.8','package':'dev.lumen.skins.adapter',
+                            mod.writestr('lumen-skins.mixins.json',json.dumps({'required':False,'minVersion':'0.8','package':'dev.lumen.skins.mixin',
                                 'compatibilityLevel':'JAVA_8','client':['SkinMixin'],'injectors':{'defaultRequire':0}}))
                         if loader in ('fabric','legacy-fabric'):
-                            mod.writestr('fabric.mod.json',json.dumps({'schemaVersion':1,'id':'lumen_local_skins','version':'1.0.6',
+                            mod.writestr('fabric.mod.json',json.dumps({'schemaVersion':1,'id':'lumen_local_skins','version':'1.1',
                                 'name':'Lumen local skins','description':'Fallback local PNG skins and optional private-LAN exchange.',
                                 'environment':'client','license':'GPL-3.0-only','entrypoints':{'client':['dev.lumen.skins.adapter.Entry']},
                                 'mixins':['lumen-skins.mixins.json'],'depends':{'fabricloader':'>=0.14.0','minecraft':version}}))
@@ -302,7 +302,7 @@ loaderVersion="[1,)"
 license="GPL-3.0-only"
 [[mods]]
 modId="lumen_local_skins"
-version="1.0.6"
+version="1.1"
 displayName="Lumen local skins"
 description="Fallback local PNG skins and optional private-LAN exchange."
 [[mixins]]
@@ -314,7 +314,7 @@ config="lumen-skins.mixins.json"
                                 'kind':'launcher-bootstrap' if mode=='bootstrap' else 'loader-mod','status':'experimental','evidence':proof,
                                 **({'jar':mod_file,'jarSha256':digest(payload[mod_file])} if mod_file else {})})
             print(f'{version}: '+', '.join(job[0] for job in jobs),flush=True)
-    catalog={'schema':1,'version':'1.0.6','engine':{'path':'engine/lumen-skins.jar','sha256':digest(engine_bytes)},
+    catalog={'schema':1,'version':'1.1','engine':{'path':'engine/lumen-skins.jar','sha256':digest(engine_bytes)},
              'entries':sorted(entries,key=lambda e:(e['loader'],tuple(map(int,e['minecraft'].split('.'))))), 'omissions':omissions}
     args.output.parent.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(args.output,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as archive:

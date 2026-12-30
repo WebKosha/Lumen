@@ -19,17 +19,26 @@
 #include "EditableLabel.h"
 
 #include <QBoxLayout>
+#include <QAbstractTextDocumentLayout>
 #include <QEvent>
 #include <QFrame>
 #include <QResizeEvent>
 #include <QSizePolicy>
 #include <QTimer>
 #include <QtAssert>
+#include <cmath>
 
 namespace {
 void autoResize(QTextEdit* edit)
 {
-    edit->setFixedHeight(static_cast<int>(edit->document()->size().height()));
+    edit->ensurePolished();
+    // The document only describes the viewport. Styles add padding and a
+    // border outside it; sizing the whole editor to the document clipped the
+    // bottom half of the instance name in the toolbar.
+    const int chrome = qMax(0, edit->height() - edit->viewport()->height());
+    const int height = static_cast<int>(std::ceil(edit->document()->size().height())) + chrome;
+    if (height != edit->height())
+        edit->setFixedHeight(height);
 }
 }  // namespace
 
@@ -40,12 +49,16 @@ EditableLabel::EditableLabel(QWidget* parent) : QWidget(parent), m_edit(new QTex
     layout->addWidget(m_edit);
     setLayout(layout);
 
-    m_edit->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    m_edit->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    m_edit->setAcceptRichText(false);
+    m_edit->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     m_edit->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_edit->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_edit->installEventFilter(this);
     m_edit->setFrameStyle(QFrame::NoFrame);
     m_edit->setTabChangesFocus(true);
+    connect(m_edit->document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged, m_edit,
+            [edit = m_edit] { QTimer::singleShot(0, edit, [edit] { autoResize(edit); }); });
 
     updatePalette();
 }
@@ -107,7 +120,12 @@ bool EditableLabel::eventFilter(QObject* watched, QEvent* event)
                 }
             }
 
-            QTimer::singleShot(0, [edit = m_edit] { autoResize(edit); });
+            QTimer::singleShot(0, m_edit, [edit = m_edit] { autoResize(edit); });
+            return false;
+        case QEvent::FontChange:
+        case QEvent::ApplicationFontChange:
+        case QEvent::Show:
+            QTimer::singleShot(0, m_edit, [edit = m_edit] { autoResize(edit); });
             return false;
         case QEvent::PaletteChange:
             updatePalette();

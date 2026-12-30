@@ -35,6 +35,8 @@ class SkinManageDialog : public QDialog, public SkinProvider {
     Q_OBJECT
    public:
     explicit SkinManageDialog(QWidget* parent, MinecraftAccountPtr acct);
+    // Shared entry point for the profile menu and the Accounts settings page.
+    static bool manageSkin(QWidget* parent, MinecraftAccountPtr preferred = MinecraftAccountPtr());
     ~SkinManageDialog() override;
     void resizeEvent(QResizeEvent* event) override;
 

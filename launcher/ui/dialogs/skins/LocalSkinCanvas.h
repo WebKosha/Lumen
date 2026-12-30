@@ -3,6 +3,7 @@
 #include <QImage>
 #include <QPolygonF>
 #include <QWidget>
+#include <array>
 #include <optional>
 
 // Small software-rendered textured cuboids: no embedded browser, GPU process,
@@ -11,6 +12,7 @@ class LocalSkinCanvas final : public QWidget {
     Q_OBJECT
 public:
     enum class Tool { Orbit, Brush, Eraser, Fill, Picker };
+    enum class BodyPart { Head, Torso, RightArm, LeftArm, RightLeg, LeftLeg, Count };
     explicit LocalSkinCanvas(QWidget* parent = nullptr);
     void setImage(const QImage& image, bool resetHistory = true);
     QImage image() const { return m_image; }
@@ -19,7 +21,11 @@ public:
     void setColor(const QColor& color) { m_color=color; }
     void setBrushSize(int size) { m_brushSize=qBound(1,size,8); }
     void setOverlay(bool overlay) { m_overlay=overlay; update(); }
+    void setShowBase(bool visible) { m_showBase=visible; update(); }
     void setShowOverlay(bool visible) { m_showOverlay=visible; update(); }
+    void setPartVisible(BodyPart part, bool visible);
+    void setPartLayerVisible(BodyPart part, bool overlay, bool visible);
+    bool isPartVisible(BodyPart part, bool overlay) const;
     void setFlat(bool flat) { m_flat=flat; update(); }
     void setGrid(bool grid) { m_grid=grid; update(); }
     void resetView();
@@ -48,6 +54,9 @@ private:
     int m_brushSize=1;
     qreal m_yaw=-25, m_pitch=-12, m_zoom=1;
     QPointF m_pan, m_last;
-    bool m_slim=false, m_overlay=false, m_showOverlay=true, m_flat=false, m_grid=false;
+    static constexpr auto PartCount=static_cast<std::size_t>(BodyPart::Count);
+    std::array<bool,PartCount> m_partVisible{};
+    std::array<std::array<bool,2>,PartCount> m_partLayers{};
+    bool m_slim=false, m_overlay=false, m_showBase=true, m_showOverlay=true, m_flat=false, m_grid=false;
     bool m_orbiting=false, m_panning=false, m_painting=false;
 };

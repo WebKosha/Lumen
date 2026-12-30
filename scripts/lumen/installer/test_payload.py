@@ -99,6 +99,10 @@ class CleanPayloadTests(unittest.TestCase):
             payload.make_payload(self.runtime, self.root / "output", '../"', self.root / "m", self.root / "i")
         self.assertFalse((self.root / "output").exists())
 
+    def test_minor_release_version_is_preserved(self):
+        payload.make_payload(self.runtime, self.root / "output", "1.1", self.root / "manifest.json", self.root / "files.iss")
+        self.assertEqual(json.loads((self.root / "manifest.json").read_text())["version"], "1.1")
+
     def test_skin_adapters_are_required_and_local_skins_are_private(self):
         archive = self.runtime / "skin-loaders.zip"
         archive.unlink()

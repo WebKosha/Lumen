@@ -104,7 +104,8 @@ private slots:
     {
         QVERIFY(LumenUpdates::versionNumber("v1.0.10"));
         QVERIFY(LumenUpdates::versionNumber("1.0.5"));
-        for (const auto* tag : { "1.0", "1.0.5-beta", "../1.0.6", "1.0.05", "9999999.0.0", "1.0.6/evil", "1.0.6\n" })
+        QVERIFY(LumenUpdates::versionNumber("1.1"));
+        for (const auto* tag : { "1", "1.01", "1.0.5-beta", "../1.0.6", "1.0.05", "9999999.0.0", "1.0.6/evil", "1.0.6\n" })
             QVERIFY2(!LumenUpdates::versionNumber(tag), tag);
         auto newer = LumenUpdates::parseRelease(json(release("v1.0.10")), "1.0.9");
         QVERIFY(newer && newer->has_value());
@@ -118,6 +119,22 @@ private slots:
             const auto parsed = LumenUpdates::parseRelease(json(object), "1.0.5");
             QVERIFY(parsed && !parsed->has_value());
         }
+    }
+    void minorReleaseNamesAndPatchVersionsCompareWithoutChangingAssets()
+    {
+        for (const auto& tag : { QString("v1.1"), QString("1.1"), QString("v1.1.0") }) {
+            auto parsed = LumenUpdates::parseRelease(json(release(tag)), "1.0.5");
+            QVERIFY(parsed && parsed->has_value());
+            const auto text = tag.startsWith('v') ? tag.mid(1) : tag;
+            QCOMPARE(parsed->value().version, text);
+            QCOMPARE(parsed->value().filename, "Lumen-Setup-" + text + ".exe");
+            for (const auto& current : { QString("1.1"), QString("1.1.0"), QString("1.1.1") }) {
+                auto equalOrOlder = LumenUpdates::parseRelease(json(release(tag)), current);
+                QVERIFY(equalOrOlder && !equalOrOlder->has_value());
+            }
+        }
+        auto patch = LumenUpdates::parseRelease(json(release("v1.1.1")), "1.1");
+        QVERIFY(patch && patch->has_value());
     }
     void malformedAndUntrustedAssetsAreRejected()
     {

@@ -52,25 +52,22 @@ ElybyLoginDialog::ElybyLoginDialog(QWidget* parent) : QDialog(parent), ui(new Ui
 {
     ui->setupUi(this);
 
-    // make font monospace
-    QFont font;
-    font.setPixelSize(ui->code->fontInfo().pixelSize());
-    font.setFamily(APPLICATION->settings()->get("ConsoleFont").toString());
-    font.setStyleHint(QFont::Monospace);
-    font.setFixedPitch(true);
-    ui->code->setFont(font);
-
-    connect(ui->copyCode, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(ui->code->text()); });
-    ui->qr->setPixmap(QIcon((":/documents/login-qr-ely.svg")).pixmap(QSize(150, 150)));
     connect(ui->loginButton, &QPushButton::clicked, this, [this] {
         if (m_url.isValid()) {
             if (!DesktopServices::openUrl(m_url)) {
-                QApplication::clipboard()->setText(m_url.toString());
+                ui->status2->setText(tr("Could not open the browser. Please try again."));
+                ui->stackedWidget2->setCurrentIndex(0);
             }
         }
     });
 
     ui->buttonBox->button(QDialogButtonBox::Cancel)->setText(tr("Cancel"));
+    connect(this, &QDialog::rejected, this, [this] {
+        if (m_authflow_task && m_authflow_task->isRunning()) {
+            disconnect(m_authflow_task.get(), &Task::aborted, this, &ElybyLoginDialog::reject);
+            m_authflow_task->abort();
+        }
+    });
 }
 
 int ElybyLoginDialog::exec()
@@ -83,19 +80,8 @@ int ElybyLoginDialog::exec()
     connect(m_authflow_task.get(), &Task::aborted, this, &ElybyLoginDialog::reject);
     connect(m_authflow_task.get(), &Task::status, this, &ElybyLoginDialog::onAuthFlowStatus);
     connect(m_authflow_task.get(), &AuthFlow::authorizeWithBrowser, this, &ElybyLoginDialog::authorizeWithBrowser);
-    connect(m_authflow_task.get(), &AuthFlow::authorizeWithBrowserWithExtra, this, &ElybyLoginDialog::authorizeWithBrowserWithExtra);
-    connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_authflow_task.get(), &Task::abort);
 
-    m_devicecode_task.reset(new AuthFlow(m_account->accountData(), AuthFlow::Action::DeviceCode));
-    connect(m_devicecode_task.get(), &Task::failed, this, &ElybyLoginDialog::onTaskFailed);
-    connect(m_devicecode_task.get(), &Task::succeeded, this, &QDialog::accept);
-    connect(m_devicecode_task.get(), &Task::aborted, this, &ElybyLoginDialog::reject);
-    connect(m_devicecode_task.get(), &Task::status, this, &ElybyLoginDialog::onDeviceFlowStatus);
-    connect(m_devicecode_task.get(), &AuthFlow::authorizeWithBrowser, this, &ElybyLoginDialog::authorizeWithBrowser);
-    connect(m_devicecode_task.get(), &AuthFlow::authorizeWithBrowserWithExtra, this, &ElybyLoginDialog::authorizeWithBrowserWithExtra);
-    connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_devicecode_task.get(), &Task::abort);
     QMetaObject::invokeMethod(m_authflow_task.get(), &Task::start, Qt::QueuedConnection);
-    QMetaObject::invokeMethod(m_devicecode_task.get(), &Task::start, Qt::QueuedConnection);
 
     return QDialog::exec();
 }
@@ -109,56 +95,17 @@ void ElybyLoginDialog::onTaskFailed(QString reason)
 {
     // Set message
     m_authflow_task->disconnect();
-    m_devicecode_task->disconnect();
-    ui->stackedWidget->setCurrentIndex(0);
-    auto lines = reason.split('\n');
-    QString processed;
-    for (auto line : lines) {
-        if (line.size()) {
-            processed += "<font color='red'>" + line + "</font><br />";
-        } else {
-            processed += "<br />";
-        }
-    }
-    ui->status->setText(processed);
-    auto task = m_authflow_task;
-    if (task->failReason().isEmpty()) {
-        task = m_devicecode_task;
-    }
-    if (task) {
-        ui->loadingLabel->setText(task->getStatus());
-    }
-    disconnect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_authflow_task.get(), &Task::abort);
-    disconnect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_devicecode_task.get(), &Task::abort);
-    connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, this, &ElybyLoginDialog::reject);
+    ui->stackedWidget2->setCurrentIndex(0);
+    ui->status2->setTextFormat(Qt::PlainText);
+    ui->status2->setText(reason);
+    ui->loadingLabel2->setText(tr("Sign-in failed"));
 }
 
 void ElybyLoginDialog::authorizeWithBrowser(const QUrl& url)
 {
     ui->stackedWidget2->setCurrentIndex(1);
-    ui->loginButton->setToolTip(QString("<div style='width: 200px;'>%1</div>").arg(url.toString()));
+    ui->loginButton->setToolTip("https://account.ely.by");
     m_url = url;
-}
-
-void ElybyLoginDialog::authorizeWithBrowserWithExtra(QString url, QString code, int expiresIn)
-{
-    ui->stackedWidget->setCurrentIndex(1);
-
-    const auto linkString = QString("<a href=\"%1\">%2</a>").arg(url, url);
-    ui->code->setText(code);
-    auto isDefaultUrl = url == "https://account.ely.by/code";
-    ui->qr->setVisible(isDefaultUrl);
-    if (isDefaultUrl) {
-        ui->qrMessage->setText(tr("Open %1 or scan the QR and enter the above code.").arg(linkString));
-    } else {
-        ui->qrMessage->setText(tr("Open %1 and enter the above code.").arg(linkString));
-    }
-}
-
-void ElybyLoginDialog::onDeviceFlowStatus(QString status)
-{
-    ui->stackedWidget->setCurrentIndex(0);
-    ui->status->setText(status);
 }
 
 void ElybyLoginDialog::onAuthFlowStatus(QString status)

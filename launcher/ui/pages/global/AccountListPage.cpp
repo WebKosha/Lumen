@@ -36,8 +36,6 @@
 
 #include "AccountListPage.h"
 #include "ui/dialogs/skins/SkinManageDialog.h"
-#include "ui/dialogs/skins/LocalSkinDialog.h"
-#include "minecraft/skins/LocalSkin.h"
 #include "ui_AccountListPage.h"
 
 #include <QItemSelectionModel>
@@ -240,14 +238,11 @@ void AccountListPage::updateButtonStates()
     bool accountIsOnline = false;
     bool accountCanMoveUp = false;
     bool accountCanMoveDown = false;
-    bool accountCanChangeSkins = false;
     if (hasSelection) {
         QModelIndex selected = selection.first();
         MinecraftAccountPtr account = selected.data(AccountList::PointerRole).value<MinecraftAccountPtr>();
         accountIsReady = !account->isActive();
         accountIsOnline = account->accountType() != AccountType::Offline;
-        const auto accountType = account->accountType();
-        accountCanChangeSkins = accountType == AccountType::MSA || accountType == AccountType::Elyby || accountType == AccountType::Offline;
 
         accountCanMoveUp = selected.row() > 0;
         int indexOfLast = m_accounts->count() - 1;
@@ -255,7 +250,9 @@ void AccountListPage::updateButtonStates()
     }
     ui->actionRemove->setEnabled(accountIsReady);
     ui->actionSetDefault->setEnabled(accountIsReady);
-    ui->actionManageSkins->setEnabled(accountIsReady && accountCanChangeSkins);
+    // Unlike account mutations, skin management can resolve the default/only
+    // account or show a chooser. A missing row selection is not a dead end.
+    ui->actionManageSkins->setEnabled(true);
     ui->actionRefresh->setEnabled(accountIsReady && accountIsOnline);
 
     if (m_accounts->defaultAccount().get() == nullptr) {
@@ -272,21 +269,9 @@ void AccountListPage::updateButtonStates()
 
 void AccountListPage::on_actionManageSkins_triggered()
 {
-    QModelIndexList selection = ui->listView->selectionModel()->selectedIndexes();
-    if (selection.size() > 0) {
-        QModelIndex selected = selection.first();
-        MinecraftAccountPtr account = selected.data(AccountList::PointerRole).value<MinecraftAccountPtr>();
-        if (account->accountType() == AccountType::MSA) {
-            SkinManageDialog dialog(this, account);
-            dialog.exec();
-        } else if (account->accountType() == AccountType::Elyby) {
-            DesktopServices::openUrl(QUrl("https://ely.by/skins"));
-        } else if (account->accountType() == AccountType::Offline) {
-            const auto directory=QDir(APPLICATION->dataRoot()).filePath("local-skins/"+LocalSkin::profileKey(account->profileId()));
-            LocalSkinDialog dialog(directory,account->profileName(),this);
-            if(dialog.exec()==QDialog::Accepted)emit account->changed();
-        }
-    }
+    const auto selection=ui->listView->selectionModel()->selectedIndexes();
+    const auto selected=selection.isEmpty()?MinecraftAccountPtr():selection.first().data(AccountList::PointerRole).value<MinecraftAccountPtr>();
+    SkinManageDialog::manageSkin(this,selected);
 }
 
 void AccountListPage::on_actionMoveUp_triggered()

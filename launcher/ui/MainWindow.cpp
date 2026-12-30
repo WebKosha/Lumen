@@ -102,8 +102,6 @@
 #include "ui/dialogs/NewInstanceDialog.h"
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/dialogs/skins/SkinManageDialog.h"
-#include "ui/dialogs/skins/LocalSkinDialog.h"
-#include "minecraft/skins/LocalSkin.h"
 #include "ui/instanceview/InstanceDelegate.h"
 #include "ui/instanceview/InstanceProxyModel.h"
 #include "ui/instanceview/InstanceView.h"
@@ -588,8 +586,7 @@ void MainWindow::repopulateAccountsMenu()
     auto accounts = APPLICATION->accounts();
     MinecraftAccountPtr defaultAccount = accounts->defaultAccount();
 
-    bool canChangeSkin = defaultAccount && defaultAccount->accountType()!=AccountType::Custom && !defaultAccount->isActive();
-    ui->actionManageSkins->setEnabled(canChangeSkin);
+    ui->actionManageSkins->setEnabled(true);
 
     QString active_profileId = "";
     if (defaultAccount) {
@@ -1338,17 +1335,7 @@ void MainWindow::on_actionEditInstance_triggered()
 
 void MainWindow::on_actionManageSkins_triggered()
 {
-    auto account = APPLICATION->accounts()->defaultAccount();
-
-    if (account && (account->accountType() == AccountType::MSA) && !account->isActive()) {
-        SkinManageDialog dialog(this, account);
-        dialog.exec();
-    } else if(account && account->accountType()==AccountType::Elyby && !account->isActive()) {
-        DesktopServices::openUrl(QUrl("https://ely.by/skins"));
-    } else if(account && account->accountType()==AccountType::Offline && !account->isActive()) {
-        LocalSkinDialog dialog(QDir(APPLICATION->dataRoot()).filePath("local-skins/"+LocalSkin::profileKey(account->profileId())),account->profileName(),this);
-        if(dialog.exec()==QDialog::Accepted){emit account->changed();defaultAccountChanged();}
-    }
+    if(SkinManageDialog::manageSkin(this))defaultAccountChanged();
 }
 
 void MainWindow::on_actionManageAccounts_triggered()

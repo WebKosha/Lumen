@@ -11,6 +11,8 @@ if ($info.ProductName -ne 'Lumen' -or $info.ProductVersion -notmatch '^(\d+\.\d+
     throw 'A versioned Lumen runtime is required.'
 }
 $version = $Matches[1]
+$numericVersion = "$version.0"
+if ($version -match '^(\d+\.\d+)\.0$') { $version = $Matches[1] }
 $compiler = Join-Path $ToolsRoot 'inno-6.7.4\ISCC.exe'
 if (-not (Test-Path -LiteralPath $compiler)) { throw 'Run bootstrap-inno.ps1 first.' }
 New-Item -ItemType Directory -Force -Path $OutputRoot | Out-Null
@@ -29,7 +31,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Clean-payload validation failed. Compiler was 
 & uv run --no-project --with pillow python (Join-Path $PSScriptRoot 'installer\prepare-artwork.py') `
     --logo (Join-Path $sourceRoot 'program_info\branding\lumen.png') --output $artwork
 if ($LASTEXITCODE -ne 0) { throw 'Installer branding preparation failed.' }
-& $compiler "/DLumenVersion=$version" "/DFilesInclude=$include" "/DArtworkRoot=$artwork" "/DSourceRoot=$sourceRoot" `
+& $compiler "/DLumenVersion=$version" "/DLumenFileVersion=$numericVersion" "/DFilesInclude=$include" "/DArtworkRoot=$artwork" "/DSourceRoot=$sourceRoot" `
     "/O$OutputRoot" (Join-Path $PSScriptRoot 'installer\Lumen.iss')
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $output)) { throw 'Installer compilation failed.' }
 $hash = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant()

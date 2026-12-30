@@ -13,7 +13,7 @@ QUrl releasesPage() { return QUrl("https://github.com/WebKosha/Lumen/releases");
 
 Result<QVersionNumber> versionNumber(const QString& value)
 {
-    static const QRegularExpression syntax("\\Av?(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\z");
+    static const QRegularExpression syntax("\\Av?(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(?:\\.(0|[1-9][0-9]{0,5}))?\\z");
     const auto match = syntax.match(value);
     if (!match.hasMatch()) return std::unexpected(QObject::tr("Invalid Lumen release version."));
     return QVersionNumber(match.captured(1).toInt(), match.captured(2).toInt(), match.captured(3).toInt());
@@ -43,7 +43,8 @@ Result<std::optional<Release>> parseRelease(const QByteArray& bytes, const QStri
     TRY_INTO(const auto current, versionNumber(currentVersion));
     if (QVersionNumber::compare(version, current) <= 0) return std::optional<Release>();
     Release release;
-    release.version = version.toString();
+    // Keep the tag's spelling for asset names (1.1 and 1.1.0 compare equally).
+    release.version = tag.startsWith('v') ? tag.mid(1) : tag;
     release.filename = "Lumen-Setup-" + release.version + ".exe";
     release.notes = object.value("body").toString().left(16000);
     const QString prefix = "https://github.com/WebKosha/Lumen/releases/download/" + tag + '/';

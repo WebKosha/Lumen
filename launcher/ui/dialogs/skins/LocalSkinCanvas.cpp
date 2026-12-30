@@ -16,6 +16,8 @@ LocalSkinCanvas::LocalSkinCanvas(QWidget* parent) : QWidget(parent), m_image(Loc
     setFocusPolicy(Qt::StrongFocus);
     setAccessibleName(tr("Local skin 3D editor"));
     setToolTip(tr("Drag to rotate. Right drag always rotates; middle drag pans; wheel zooms. Select a paint tool to draw on the model."));
+    m_partVisible.fill(true);
+    for(auto& layers:m_partLayers)layers.fill(true);
 }
 void LocalSkinCanvas::setImage(const QImage& image, bool resetHistory)
 {
@@ -25,6 +27,23 @@ void LocalSkinCanvas::setImage(const QImage& image, bool resetHistory)
     update(); emit changed();
 }
 void LocalSkinCanvas::setSlim(bool slim) { m_slim=slim; update(); }
+void LocalSkinCanvas::setPartVisible(BodyPart part,bool visible)
+{
+    const auto index=static_cast<std::size_t>(part);
+    if(index>=PartCount)return;
+    m_partVisible[index]=visible;update();
+}
+void LocalSkinCanvas::setPartLayerVisible(BodyPart part,bool overlay,bool visible)
+{
+    const auto index=static_cast<std::size_t>(part);
+    if(index>=PartCount)return;
+    m_partLayers[index][overlay?1:0]=visible;update();
+}
+bool LocalSkinCanvas::isPartVisible(BodyPart part,bool overlay)const
+{
+    const auto index=static_cast<std::size_t>(part);
+    return index<PartCount && (overlay?m_showOverlay:m_showBase) && m_partVisible[index] && m_partLayers[index][overlay?1:0];
+}
 void LocalSkinCanvas::resetView() { m_yaw=-25; m_pitch=-12; m_zoom=1; m_pan={}; update(); }
 void LocalSkinCanvas::remember()
 {
@@ -45,19 +64,20 @@ void LocalSkinCanvas::redo()
 QVector<LocalSkinCanvas::Face> LocalSkinCanvas::faces() const
 {
     QVector<Face> out;
-    if (m_flat) {
-        const qreal size=std::min(width()-24.,height()-24.)*m_zoom;
-        const QRectF rect(QPointF((width()-size)/2.,(height()-size)/2.)+m_pan,QSizeF(size,size));
-        out.append({QPolygonF(rect),QRect(0,0,64,64),0,1,m_overlay});
-        return out;
-    }
+    const qreal flatSize=std::min(width()-24.,height()-24.)*m_zoom;
+    const QPointF flatOrigin=QPointF((width()-flatSize)/2.,(height()-flatSize)/2.)+m_pan;
     QMatrix4x4 rotation;
     rotation.rotate(m_pitch,1,0,0); rotation.rotate(m_yaw,0,1,0);
     const qreal scale=std::min(width()/24.,height()/38.)*m_zoom;
     const QPointF origin=QPointF(width()/2.,height()/2.)+m_pan;
-    const auto cube = [&](QVector3D center, int w, int h, int d, QPoint uv, bool overlay, qreal expansion) {
+    const auto cube = [&](BodyPart part,QVector3D center, int w, int h, int d, QPoint uv, bool overlay, qreal expansion) {
+        if(!isPartVisible(part,overlay))return;
         const float x=w/2.f+expansion,y=h/2.f+expansion,z=d/2.f+expansion;
         const auto face=[&](QVector<QVector3D> vertices,QVector3D normal,QRect tex) {
+            if(m_flat){
+                const QRectF tile(flatOrigin+QPointF(tex.x(),tex.y())*(flatSize/64.),QSizeF(tex.size())*(flatSize/64.));
+                out.append({QPolygonF(tile),tex,0,1,overlay});return;
+            }
             normal=rotation.mapVector(normal);
             if (normal.z()<=0.001) return;
             QPolygonF poly; qreal depth=0;
@@ -76,15 +96,14 @@ QVector<LocalSkinCanvas::Face> LocalSkinCanvas::faces() const
         face({{-x,-y,z},{x,-y,z},{x,-y,-z},{-x,-y,-z}}, {0,-1,0}, {u+d+w,v,w,d});
     };
     for (bool outer : {false,true}) {
-        if (outer && !m_showOverlay) continue;
         const qreal e=outer?.25:0;
-        cube({0,12,0},8,8,8,outer?QPoint(32,0):QPoint(0,0),outer,outer?.5:0);
-        cube({0,2,0},8,12,4,outer?QPoint(16,32):QPoint(16,16),outer,e);
-        cube({-2,-10,0},4,12,4,outer?QPoint(0,32):QPoint(0,16),outer,e);
-        cube({2,-10,0},4,12,4,outer?QPoint(0,48):QPoint(16,48),outer,e);
+        cube(BodyPart::Head,{0,12,0},8,8,8,outer?QPoint(32,0):QPoint(0,0),outer,outer?.5:0);
+        cube(BodyPart::Torso,{0,2,0},8,12,4,outer?QPoint(16,32):QPoint(16,16),outer,e);
+        cube(BodyPart::RightLeg,{-2,-10,0},4,12,4,outer?QPoint(0,32):QPoint(0,16),outer,e);
+        cube(BodyPart::LeftLeg,{2,-10,0},4,12,4,outer?QPoint(0,48):QPoint(16,48),outer,e);
         const int arm=m_slim?3:4;
-        cube({m_slim?-5.5f:-6.f,2,0},arm,12,4,outer?QPoint(40,32):QPoint(40,16),outer,e);
-        cube({m_slim?5.5f:6.f,2,0},arm,12,4,outer?QPoint(48,48):QPoint(32,48),outer,e);
+        cube(BodyPart::RightArm,{m_slim?-5.5f:-6.f,2,0},arm,12,4,outer?QPoint(40,32):QPoint(40,16),outer,e);
+        cube(BodyPart::LeftArm,{m_slim?5.5f:6.f,2,0},arm,12,4,outer?QPoint(48,48):QPoint(32,48),outer,e);
     }
     std::stable_sort(out.begin(),out.end(),[](const Face& a,const Face& b){return a.depth<b.depth;});
     return out;
@@ -127,12 +146,15 @@ std::optional<QPair<QPoint,QRect>> LocalSkinCanvas::hit(const QPointF& position)
 {
     const auto projected=faces();
     for(auto it=projected.crbegin();it!=projected.crend();++it){
-        if(it->overlay!=m_overlay || !it->polygon.containsPoint(position,Qt::OddEvenFill))continue;
+        if(!it->polygon.containsPoint(position,Qt::OddEvenFill))continue;
         QPolygonF from=it->polygon;if(from.size()==5)from.removeLast();
         const QPolygonF to{QPointF(0,0),QPointF(it->uv.width(),0),QPointF(it->uv.width(),it->uv.height()),QPointF(0,it->uv.height())};
         QTransform transform;if(!QTransform::quadToQuad(from,to,transform))continue;
         const auto p=transform.map(position);
         const QPoint pixel(it->uv.x()+qBound(0,int(std::floor(p.x())),it->uv.width()-1),it->uv.y()+qBound(0,int(std::floor(p.y())),it->uv.height()-1));
+        // A visible opaque surface must not allow drawing through it onto a
+        // different layer or limb. Transparent overlay texels reveal the base.
+        if(it->overlay!=m_overlay){if(m_image.pixelColor(pixel).alpha()>0)return std::nullopt;continue;}
         return QPair{pixel,it->uv};
     }
     return std::nullopt;
@@ -168,7 +190,7 @@ void LocalSkinCanvas::mousePressEvent(QMouseEvent* event)
     m_last=event->position();
     m_orbiting=event->button()==Qt::RightButton||(event->button()==Qt::LeftButton&&m_tool==Tool::Orbit);
     m_panning=event->button()==Qt::MiddleButton;
-    m_painting=event->button()==Qt::LeftButton&&!m_orbiting;
+    m_painting=event->button()==Qt::LeftButton&&!m_orbiting&&hit(event->position()).has_value();
     if(m_painting){if(m_tool!=Tool::Picker)remember();paintAt(event->position());}
     event->accept();
 }

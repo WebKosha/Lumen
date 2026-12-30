@@ -8,7 +8,8 @@ import org.objectweb.asm.*;
  * Java core/transformer tests are separate from in-game loader verification.
  */
 public final class AdapterBuilder implements Opcodes {
-    static final String ENTRY="dev/lumen/skins/adapter/Entry", MIXIN="dev/lumen/skins/adapter/SkinMixin";
+    // A Mixin-owned package cannot contain ordinary loadable entrypoint classes.
+    static final String ENTRY="dev/lumen/skins/adapter/Entry", MIXIN="dev/lumen/skins/mixin/SkinMixin";
     static void start(MethodVisitor m){m.visitLdcInsn(Type.getObjectType(ENTRY));m.visitMethodInsn(INVOKESTATIC,"dev/lumen/skins/Fallback","start","(Ljava/lang/Class;)V",false);}
     static void save(Path root,String name,ClassWriter writer)throws Exception{
         Path path=root.resolve(name+".class");Files.createDirectories(path.getParent());Files.write(path,writer.toByteArray());
