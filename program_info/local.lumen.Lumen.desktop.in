@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Lumen
+Comment=Minecraft Java Edition launcher
+Exec=lumen %U
+Icon=local.lumen.Lumen
+Terminal=false
+Type=Application
+Categories=Game;
+StartupWMClass=local.lumen.Lumen
+MimeType=application/zip;application/x-modrinth-modpack+zip;x-scheme-handler/lumen;

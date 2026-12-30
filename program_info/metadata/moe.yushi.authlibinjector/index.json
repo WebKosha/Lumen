@@ -1,0 +1,12 @@
+{
+    "formatVersion": 1,
+    "uid": "moe.yushi.authlibinjector",
+    "name": "authlib-injector",
+    "versions": [{
+        "version": "1.2.8",
+        "type": "release",
+        "recommended": true,
+        "releaseTime": "2026-07-11T17:14:13+00:00",
+        "sha256": "a6ac1ee5508bc5797b339befd7a99521f454bb5149b219dfc18a435f17d3db76"
+    }]
+}

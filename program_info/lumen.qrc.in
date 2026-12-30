@@ -1,0 +1,20 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/">
+        <file>@Launcher_AppID@.svg</file>
+        <file alias="branding/lumen.png">@CMAKE_CURRENT_SOURCE_DIR@/branding/lumen.png</file>
+        <file alias="branding/lumen-icon.png">@CMAKE_CURRENT_SOURCE_DIR@/branding/lumen-icon.png</file>
+        <file alias="branding/opencode.svg">@CMAKE_CURRENT_SOURCE_DIR@/branding/opencode.svg</file>
+        <file alias="branding/telegram-white.svg">@CMAKE_CURRENT_SOURCE_DIR@/branding/telegram-white.svg</file>
+        <file alias="translations/catalog-ru.json">@CMAKE_CURRENT_SOURCE_DIR@/translations/catalog-ru.json</file>
+        <file alias="translations/catalog-uk.json">@CMAKE_CURRENT_SOURCE_DIR@/translations/catalog-uk.json</file>
+        <file alias="translations/lumen-strings.json">@CMAKE_CURRENT_SOURCE_DIR@/translations/lumen-strings.json</file>
+        <file alias="translations/lumen-extra-strings.json">@CMAKE_CURRENT_SOURCE_DIR@/translations/lumen-extra-strings.json</file>
+        <file alias="translations/minecraft-options-strings.json">@CMAKE_CURRENT_SOURCE_DIR@/translations/minecraft-options-strings.json</file>
+        <file alias="translations/local-skin-strings.json">@CMAKE_CURRENT_SOURCE_DIR@/translations/local-skin-strings.json</file>
+        <file alias="lumen-meta/moe.yushi.authlibinjector/index.json">@CMAKE_CURRENT_SOURCE_DIR@/metadata/moe.yushi.authlibinjector/index.json</file>
+        <file alias="lumen-meta/moe.yushi.authlibinjector/1.2.8.json">@CMAKE_CURRENT_SOURCE_DIR@/metadata/moe.yushi.authlibinjector/1.2.8.json</file>
+        <file alias="lumen-meta/org.unmojang.loki/index.json">@CMAKE_CURRENT_SOURCE_DIR@/metadata/org.unmojang.loki/index.json</file>
+        <file alias="lumen-meta/org.unmojang.loki/2.6.7.json">@CMAKE_CURRENT_SOURCE_DIR@/metadata/org.unmojang.loki/2.6.7.json</file>
+    </qresource>
+</RCC>

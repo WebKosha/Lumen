@@ -1,0 +1,4 @@
+*.pem -crlf
+**/testdata/** -text -diff
+# Bundled metadata descriptors are hashed byte-for-byte by the launcher.
+program_info/metadata/**/*.json text eol=lf

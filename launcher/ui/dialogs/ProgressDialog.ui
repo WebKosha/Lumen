@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ProgressDialog</class>
+ <widget class="QDialog" name="ProgressDialog">
+  <property name="windowTitle"><string>Task progress</string></property>
+  <property name="minimumSize"><size><width>480</width><height>170</height></size></property>
+  <property name="sizeGripEnabled"><bool>false</bool></property>
+  <layout class="QVBoxLayout" name="verticalLayout">
+   <property name="spacing"><number>12</number></property>
+   <property name="leftMargin"><number>16</number></property>
+   <property name="rightMargin"><number>16</number></property>
+   <property name="topMargin"><number>16</number></property>
+   <property name="bottomMargin"><number>16</number></property>
+   <item><layout class="QHBoxLayout" name="statusRow" stretch="1,0">
+    <item><widget class="QLabel" name="globalStatusLabel">
+     <property name="text"><string>Working…</string></property>
+     <property name="wordWrap"><bool>true</bool></property>
+     <property name="minimumHeight"><number>34</number></property>
+    </widget></item>
+    <item><widget class="QLabel" name="globalPercentageLabel">
+     <property name="minimumWidth"><number>48</number></property>
+     <property name="text"><string notr="true">0%</string></property>
+     <property name="alignment"><set>Qt::AlignRight|Qt::AlignVCenter</set></property>
+    </widget></item>
+   </layout></item>
+   <item><widget class="QProgressBar" name="globalProgressBar">
+    <property name="minimumHeight"><number>24</number></property>
+    <property name="maximum"><number>1000</number></property>
+    <property name="value"><number>0</number></property>
+    <property name="textVisible"><bool>false</bool></property>
+   </widget></item>
+   <item><widget class="QLabel" name="globalStatusDetailsLabel">
+    <property name="text"><string/></property>
+    <property name="minimumHeight"><number>20</number></property>
+    <property name="sizePolicy"><sizepolicy hsizetype="Ignored" vsizetype="Fixed"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
+   </widget></item>
+   <item><widget class="QPushButton" name="skipButton"><property name="text"><string>Abort</string></property></widget></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

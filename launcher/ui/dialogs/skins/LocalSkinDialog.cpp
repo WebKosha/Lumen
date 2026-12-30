@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "LocalSkinDialog.h"
+#include "LocalSkinCanvas.h"
+#include "minecraft/skins/LocalSkin.h"
+#include <QCheckBox>
+#include <QColorDialog>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QSaveFile>
+#include <QScrollArea>
+#include <QShortcut>
+#include <QSpinBox>
+#include <QSplitter>
+#include <QVBoxLayout>
+#include <memory>
+
+LocalSkinDialog::LocalSkinDialog(const QString& directory, const QString& playerName, QWidget* parent) : QDialog(parent)
+{
+    setObjectName("localSkinDialog");
+    setWindowTitle(tr("Local skin — %1").arg(playerName));
+    resize(960,680);setMinimumSize(640,450);
+    auto* layout=new QVBoxLayout(this);
+    auto* actions=new QHBoxLayout;
+    const auto button=[&](const QString& text, const QString& name, QLayout* row) {
+        auto* result=new QPushButton(text,this);result->setObjectName(name);result->setAutoDefault(false);row->addWidget(result);return result;
+    };
+    auto* open=button(tr("Import PNG"),"localSkinImport",actions);
+    auto* blank=button(tr("New skin"),"localSkinNew",actions);
+    auto* exportPng=button(tr("Export PNG"),"localSkinExport",actions);
+    actions->addStretch();
+    auto* undo=button(tr("Undo"),"localSkinUndo",actions);
+    auto* redo=button(tr("Redo"),"localSkinRedo",actions);
+    layout->addLayout(actions);
+    auto* split=new QSplitter(this);
+    auto* controls=new QWidget(split);
+    auto* form=new QFormLayout(controls);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    auto* tool=new QComboBox(controls);tool->setObjectName("localSkinTool");
+    tool->addItems({tr("Rotate"),tr("Brush"),tr("Eraser"),tr("Fill face"),tr("Color picker")});
+    form->addRow(tr("Tool"),tool);
+    auto* brush=new QSpinBox(controls);brush->setRange(1,8);brush->setObjectName("localSkinBrushSize");
+    form->addRow(tr("Brush size"),brush);
+    auto* color=new QPushButton("#FFFFFF",controls);color->setObjectName("localSkinColor");color->setAutoDefault(false);
+    form->addRow(tr("Color"),color);
+    auto* model=new QComboBox(controls);model->setObjectName("localSkinModel");model->addItems({tr("Classic (Steve)"),tr("Slim (Alex)")});
+    form->addRow(tr("Model"),model);
+    auto* layer=new QComboBox(controls);layer->setObjectName("localSkinLayer");layer->addItems({tr("Base"),tr("Outer layer")});
+    form->addRow(tr("Paint layer"),layer);
+    auto* view=new QComboBox(controls);view->addItems({tr("3D model"),tr("2D texture")});view->setObjectName("localSkinView");
+    form->addRow(tr("View"),view);
+    auto* showOverlay=new QCheckBox(tr("Show outer layer"),controls);showOverlay->setChecked(true);form->addRow(showOverlay);
+    auto* grid=new QCheckBox(tr("Pixel grid"),controls);form->addRow(grid);
+    auto* reset=new QPushButton(tr("Reset camera"),controls);reset->setAutoDefault(false);form->addRow(reset);
+    auto* hint=new QLabel(tr("Drag to rotate; right drag works with any tool. Wheel zooms, middle drag pans. Paint on the model or its 2D texture."),controls);
+    hint->setWordWrap(true);form->addRow(hint);
+    auto* privacy=new QLabel(tr("Local PNG only. Nothing is uploaded to Mojang or Ely.by. Enable local skins when creating an instance; LAN players need the matching skin mod too."),controls);
+    privacy->setWordWrap(true);form->addRow(privacy);
+    controls->setMinimumWidth(200);controls->setMaximumWidth(340);
+    auto* canvas=new LocalSkinCanvas(split);
+    split->addWidget(controls);split->addWidget(canvas);split->setStretchFactor(1,1);split->setSizes({230,700});
+    layout->addWidget(split,1);
+    auto* error=new QLabel(this);error->setObjectName("localSkinError");error->setTextFormat(Qt::PlainText);error->setWordWrap(true);layout->addWidget(error);
+    auto* footer=new QHBoxLayout;
+    auto* disable=button(tr("Disable local skin"),"localSkinDisable",footer);
+    footer->addStretch();
+    auto* apply=button(tr("Apply local skin"),"localSkinApply",footer);
+    apply->setProperty("accent",true);
+    auto* cancel=button(tr("Cancel"),"localSkinCancel",footer);
+    layout->addLayout(footer);
+    const auto initial=LocalSkin::read(directory);
+    if(initial){canvas->setImage(initial->image);model->setCurrentIndex(initial->slim?1:0);canvas->setSlim(initial->slim);}
+    else{error->setText(initial.error());apply->setEnabled(false);}
+    auto selectedColor=std::make_shared<QColor>(Qt::white);
+    const auto setColor=[canvas,color,selectedColor](const QColor& value){
+        *selectedColor=value;canvas->setColor(value);color->setText(value.name(value.alpha()==255?QColor::HexRgb:QColor::HexArgb).toUpper());
+        color->setIcon(QIcon());
+        QPixmap swatch(16,16);swatch.fill(value);color->setIcon(QIcon(swatch));
+    };
+    setColor(*selectedColor);
+    connect(color,&QPushButton::clicked,this,[this,selectedColor,setColor]{
+        const auto chosen=QColorDialog::getColor(*selectedColor,this,tr("Brush color"),QColorDialog::ShowAlphaChannel);
+        if(chosen.isValid())setColor(chosen);
+    });
+    connect(canvas,&LocalSkinCanvas::colorPicked,this,setColor);
+    connect(tool,&QComboBox::currentIndexChanged,this,[canvas](int index){canvas->setTool(LocalSkinCanvas::Tool(index));});
+    connect(brush,&QSpinBox::valueChanged,canvas,&LocalSkinCanvas::setBrushSize);
+    connect(model,&QComboBox::currentIndexChanged,this,[canvas](int index){canvas->setSlim(index==1);});
+    connect(layer,&QComboBox::currentIndexChanged,this,[canvas,showOverlay](int index){canvas->setOverlay(index==1);if(index==1)showOverlay->setChecked(true);});
+    connect(showOverlay,&QCheckBox::toggled,canvas,&LocalSkinCanvas::setShowOverlay);
+    connect(grid,&QCheckBox::toggled,canvas,&LocalSkinCanvas::setGrid);
+    connect(view,&QComboBox::currentIndexChanged,this,[canvas](int index){canvas->setFlat(index==1);canvas->resetView();});
+    connect(reset,&QPushButton::clicked,canvas,&LocalSkinCanvas::resetView);
+    connect(undo,&QPushButton::clicked,canvas,&LocalSkinCanvas::undo);
+    connect(redo,&QPushButton::clicked,canvas,&LocalSkinCanvas::redo);
+    connect(new QShortcut(QKeySequence::Undo,this),&QShortcut::activated,canvas,&LocalSkinCanvas::undo);
+    connect(new QShortcut(QKeySequence::Redo,this),&QShortcut::activated,canvas,&LocalSkinCanvas::redo);
+    connect(open,&QPushButton::clicked,this,[this,canvas,apply,error]{
+        const auto path=QFileDialog::getOpenFileName(this,tr("Import local skin"),{},tr("PNG skins (*.png)"));if(path.isEmpty())return;
+        const auto image=LocalSkin::importPng(path);
+        if(!image){error->setText(image.error());return;}
+        canvas->setImage(*image);apply->setEnabled(true);error->clear();
+    });
+    connect(blank,&QPushButton::clicked,this,[canvas,apply,error]{canvas->setImage(LocalSkin::blank());apply->setEnabled(true);error->clear();});
+    connect(exportPng,&QPushButton::clicked,this,[this,canvas,error]{
+        const auto path=QFileDialog::getSaveFileName(this,tr("Export local skin"),"skin.png",tr("PNG skins (*.png)"));if(path.isEmpty())return;
+        QSaveFile file(path);
+        if(!file.open(QIODevice::WriteOnly)||!canvas->image().save(&file,"PNG")||!file.commit())error->setText(file.errorString());
+    });
+    connect(apply,&QPushButton::clicked,this,[this,directory,canvas,model,error]{
+        const auto saved=LocalSkin::save(directory,{canvas->image(),model->currentIndex()==1,true});
+        if(saved)accept();else error->setText(saved.error());
+    });
+    connect(disable,&QPushButton::clicked,this,[this,directory,error]{
+        const auto saved=LocalSkin::save(directory,{LocalSkin::blank(),false,false});
+        if(saved)accept();else error->setText(saved.error());
+    });
+    connect(cancel,&QPushButton::clicked,this,&QDialog::reject);
+}

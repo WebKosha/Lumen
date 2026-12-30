@@ -1,0 +1,17 @@
+{
+    "formatVersion": 1,
+    "uid": "org.unmojang.loki",
+    "name": "Loki",
+    "version": "2.6.7",
+    "type": "release",
+    "releaseTime": "2026-12-11T13:29:42+00:00",
+    "+agents": [{
+        "name": "org.unmojang:Loki:2.6.7",
+        "argument": "${authlib_injector_auth_url}",
+        "downloads": {"artifact": {
+            "sha1": "f0e2116b1afdaf0f6e9ec880c57c57353f14f161",
+            "size": 349764,
+            "url": "https://github.com/unmojang/Loki/releases/download/v2.6.7/Loki-2.6.7.jar"
+        }}
+    }]
+}

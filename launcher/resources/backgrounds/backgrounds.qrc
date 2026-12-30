@@ -1,0 +1,6 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/backgrounds">
+        <file alias="lumen-cat">lumen-cat.png</file>
+    </qresource>
+</RCC>

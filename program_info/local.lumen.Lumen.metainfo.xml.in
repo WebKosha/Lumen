@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>local.lumen.Lumen</id>
+  <name>Lumen</name>
+  <summary>A launcher for Minecraft Java Edition</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <launchable type="desktop-id">local.lumen.Lumen.desktop</launchable>
+  <description><p>Manage Minecraft installations, Java runtimes and mods.</p></description>
+</component>

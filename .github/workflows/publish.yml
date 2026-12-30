@@ -1,0 +1,30 @@
+name: Publish
+
+on:
+  release:
+    types: [ released ]
+
+permissions: { }
+
+jobs:
+  config:
+    if: github.repository == 'FreesmTeam/FreesmLauncher'
+    uses: ./.github/workflows/config.yml
+
+  winget:
+    name: Winget
+    needs: config
+
+    permissions:
+      contents: read
+
+    runs-on: ${{ needs.config.outputs.ubuntu-latest-lts }}
+
+    steps:
+      - name: Publish on Winget
+        uses: vedantmgoyal2009/winget-releaser@v2
+        with:
+          identifier: FreesTeam.FreesmLauncher
+          version: ${{ github.event.release.tag_name }}
+          installers-regex: 'FreesmLauncher-Windows-MSVC(:?-arm64|-Legacy)?-Setup-.+\.exe$'
+          token: ${{ secrets.WINGET_TOKEN }}

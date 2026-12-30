@@ -1,0 +1,12 @@
+{
+    "formatVersion": 1,
+    "uid": "org.unmojang.loki",
+    "name": "Loki",
+    "versions": [{
+        "version": "2.6.7",
+        "type": "release",
+        "recommended": true,
+        "releaseTime": "2026-12-11T13:29:42+00:00",
+        "sha256": "3ea50e9832c93ac4e3f3df118308fca2b79bd3ebe64e01861c55cb5d3e1cb10b"
+    }]
+}
