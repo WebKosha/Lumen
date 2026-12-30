@@ -1237,8 +1237,9 @@ bool Application::createSetupWizard()
     bool validIcons = m_themeManager->isValidIconTheme(settings()->get("IconTheme").toString());
     bool login = !m_accounts->anyAccountIsValid() && (capabilities().testAnyFlags(Application::SupportsMSA));
     bool themeInterventionRequired = !validWidgets || !validIcons;
-    bool wizardRequired =
-        javaRequired || languageRequired || pasteInterventionRequired || themeInterventionRequired || askjava || login;
+    // An empty account list alone must not reopen setup on every launch.
+    // Offer sign-in during first-run setup, or later from account settings.
+    bool wizardRequired = javaRequired || languageRequired || pasteInterventionRequired || themeInterventionRequired || askjava;
     if (wizardRequired) {
         // set default theme after going into theme wizard
         if (!validIcons)

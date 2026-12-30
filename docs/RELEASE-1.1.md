@@ -19,6 +19,7 @@
 - Closed settings fields no longer change when you scroll past them.
 - Clearer font selection and no stuck highlight on the settings button.
 - Instance names no longer lose their lower lines to sidebar padding.
+- An already-configured launcher opens without requiring an account; sign-in remains available in settings.
 
 ## Performance
 
