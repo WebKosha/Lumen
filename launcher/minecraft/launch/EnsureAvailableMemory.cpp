@@ -25,6 +25,14 @@ EnsureAvailableMemory::EnsureAvailableMemory(LaunchTask* parent, MinecraftInstan
 
 void EnsureAvailableMemory::executeTask()
 {
+    // Pre-launch commands can populate the argument cache before Java selection
+    // or mod installation has completed. Take a fresh snapshot after both.
+    const auto memory = m_instance->memoryLimits(true);
+    const bool automatic = m_instance->settings()->get("AutomaticMemory").toBool();
+    if (automatic) {
+        emit logLine(tr("Automatic memory: initial %1 MiB, limit %2 MiB, estimated need %3 MiB.")
+                         .arg(memory.minimum).arg(memory.maximum).arg(memory.recommended), MessageLevel::Launcher);
+    }
 #ifdef Q_OS_MACOS
     QString text;
     switch (MacOSHardwareInfo::memoryPressureLevel()) {
@@ -75,22 +83,26 @@ void EnsureAvailableMemory::executeTask()
         return;
     }
 
-    const auto memory = m_instance->memoryLimits();
     const uint64_t max = memory.maximum;
-
-    if (static_cast<double>(max) * 0.7 > static_cast<double>(available) ||
-        (m_instance->settings()->get("AutomaticMemory").toBool() && memory.maximum < memory.recommended)) {
+    // Half the system RAM is a growth ceiling. A light instance need not have
+    // that much free at launch. Compare its estimated demand instead.
+    const bool low = automatic ? (memory.maximum < memory.recommended || available < uint64_t(memory.recommended) + 512)
+                               : (static_cast<double>(max) * 0.7 > static_cast<double>(available));
+    if (low) {
         bool shouldAbort = false;
 
         if (m_instance->settings()->get("LowMemWarning").toBool()) {
-            auto* dialog = CustomMessageBox::selectable(
-                nullptr, tr("Low free memory"),
-                tr("There might not be enough free RAM to launch this instance with the current memory settings.\n\n"
+            const auto details = automatic
+                ? tr("This instance may need %1 MiB. Java limit: %2 MiB. Free RAM: %3 MiB.\n\nClose other applications or check your Java settings. Launch anyway?")
+                      .arg(memory.recommended).arg(max).arg(available)
+                : tr("There might not be enough free RAM to launch this instance with the current memory settings.\n\n"
                     "Maximum allocated: %1 MiB\nFree: %2 MiB (out of %3 MiB total)\n\n"
                    "Launch anyway? This may cause slowdowns in the game and your system.")
                     .arg(max)
                     .arg(available)
-                    .arg(HardwareInfo::totalRamMiB()),
+                    .arg(HardwareInfo::totalRamMiB());
+            auto* dialog = CustomMessageBox::selectable(
+                nullptr, tr("Low free memory"), details,
                 QMessageBox::Icon::Warning, QMessageBox::StandardButton::Yes | QMessageBox::StandardButton::No,
                 QMessageBox::StandardButton::No);
 

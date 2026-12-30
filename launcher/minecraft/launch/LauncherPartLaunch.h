@@ -16,6 +16,8 @@
 #pragma once
 
 #include <LoggedProcess.h>
+#include <QElapsedTimer>
+#include <java/JavaPerformance.h>
 #include <launch/LaunchStep.h>
 #include <minecraft/auth/AuthSession.h>
 
@@ -36,12 +38,20 @@ class LauncherPartLaunch : public LaunchStep {
 
     void setTargetToJoin(MinecraftTarget::Ptr targetToJoin) { m_targetToJoin = std::move(targetToJoin); }
 
+   protected:
+    void launchProcess(const QString& javaPath, QStringList args);
+
    private slots:
     void on_state(LoggedProcess::State state);
 
    private:
+    bool retryWithMoreMemory();
+    void startJava();
     LoggedProcess m_process;
-    QString m_command;
+    JavaPerformance::StartupHeap m_startupHeap;
+    QElapsedTimer m_startupTime;
+    bool m_watchHeap = false;
+    bool m_aborted = false;
     AuthSessionPtr m_session;
     QString m_launchScript;
     MinecraftTarget::Ptr m_targetToJoin;

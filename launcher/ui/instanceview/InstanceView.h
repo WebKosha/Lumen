@@ -83,6 +83,7 @@ class InstanceView : public QAbstractItemView {
 
     int spacing() const { return m_spacing; };
     void setPaintCat(bool visible);
+    QSize displayCat(const QString& path, const CatPlacement& placement);
     Result<> previewWallpaper(const WallpaperConfig& config);
     void endWallpaperPreview();
 
@@ -156,6 +157,7 @@ class InstanceView : public QAbstractItemView {
     int m_currentCursorColumn = -1;
     mutable QCache<int, QRect> m_geometryCache;
     CatPainter* m_cat = nullptr;
+    CatPlacement m_catPlacement;
     WallpaperPainter m_wallpaper;
     std::optional<WallpaperConfig> m_wallpaperPreview;
     void reloadWallpaper();

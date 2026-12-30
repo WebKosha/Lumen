@@ -487,6 +487,7 @@ void FlameCreationTask::createInstance()
     }
 
     int recommendedRAM = m_pack.minecraft.recommendedRAM;
+    m_newInstance->settings()->set("PackRecommendedMemory", std::max(0, recommendedRAM));
 
     // only set memory if this is a fresh instance
     if (!m_oldInstance && recommendedRAM > 0) {

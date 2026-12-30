@@ -66,8 +66,11 @@ bool JavaWizardPage::validatePage()
         case JavaWizardWidget::ValidationStatus::JavaBad: {
             // Memory
             auto s = APPLICATION->settings();
-            s->set("MinMemAlloc", m_java_widget->minHeapSize());
-            s->set("MaxMemAlloc", m_java_widget->maxHeapSize());
+            s->set("AutomaticMemory", m_java_widget->automaticMemory());
+            if (!m_java_widget->automaticMemory()) {
+                s->set("MinMemAlloc", m_java_widget->minHeapSize());
+                s->set("MaxMemAlloc", m_java_widget->maxHeapSize());
+            }
             if (m_java_widget->permGenEnabled()) {
                 s->set("PermGen", m_java_widget->permGenSize());
             } else {

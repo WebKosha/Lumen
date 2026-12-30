@@ -18,10 +18,78 @@
 
 #include "ui/themes/CatPainter.h"
 #include <QPixmap>
-#include "Application.h"
 #include "settings/SettingsObject.h"
 
-CatPainter::CatPainter(const QString& path, QObject* parent) : QObject(parent)
+CatPlacement CatPlacement::read(SettingsObject* settings)
+{
+    CatPlacement result;
+    const auto mode = settings->get("CatFit").toString();
+    if (mode == "cover" || mode == "fill" || mode == "stretch") result.fit = mode;
+    if (mode == "strech") result.fit = "stretch";
+    const auto number = [settings](const char* key, int low, int high, int fallback) {
+        bool ok = false;
+        const int value = settings->get(key).toInt(&ok);
+        return ok && value >= low && value <= high ? value : fallback;
+    };
+    result.opacity = number("CatOpacity", 0, 100, 100);
+    result.scale = number("CatScale", minScale, maxScale, 100);
+    const auto anchor = result.defaultPosition();
+    result.position = QPoint(number("CatPositionX", 0, extent, anchor.x()), number("CatPositionY", 0, extent, anchor.y()));
+    return result;
+}
+
+void CatPlacement::write(SettingsObject* settings) const
+{
+    settings->set("CatFit", fit);
+    settings->set("CatOpacity", opacity);
+    settings->set("CatScale", scale);
+    const bool useDefault = position == defaultPosition();
+    settings->set("CatPositionX", useDefault ? -1 : position.x());
+    settings->set("CatPositionY", useDefault ? -1 : position.y());
+}
+
+QPoint CatPlacement::defaultPosition() const
+{
+    return fit == "cover" ? QPoint(extent / 2, extent / 2) : QPoint(extent, extent);
+}
+
+void CatPlacement::reset()
+{
+    position = defaultPosition();
+    scale = 100;
+}
+
+QRectF CatPlacement::target(const QSize& frame, const QRect& viewport) const
+{
+    if (frame.isEmpty() || viewport.isEmpty()) return {};
+    QSizeF size = viewport.size();
+    if (fit != "stretch") {
+        const auto mode = fit == "cover" ? Qt::KeepAspectRatioByExpanding : Qt::KeepAspectRatio;
+        size = QSizeF(frame).scaled(size, mode);
+        if (fit == "fit") size = size.boundedTo(QSizeF(frame));
+    }
+    size *= qBound(minScale, scale, maxScale) / 100.0;
+    size = size.expandedTo(QSizeF(1, 1));
+    // Negative travel pans an oversized image. The same relative position
+    // survives maximizing the launcher and resizing the instance sidebar.
+    const auto offset = [](qreal travel, int value) { return travel * qBound(0, value, extent) / extent; };
+    return QRectF(viewport.x() + offset(viewport.width() - size.width(), position.x()),
+                  viewport.y() + offset(viewport.height() - size.height(), position.y()), size.width(), size.height());
+}
+
+void CatPlacement::moveTo(const QPointF& topLeft, const QSize& frame, const QRect& viewport)
+{
+    const auto size = target(frame, viewport).size();
+    if (size.isEmpty()) return;
+    const auto axis = [](qreal offset, qreal travel, int previous) {
+        if (qAbs(travel) < 0.5) return previous;
+        return qRound(qBound(0.0, offset / travel, 1.0) * extent);
+    };
+    position = QPoint(axis(topLeft.x() - viewport.x(), viewport.width() - size.width(), position.x()),
+                      axis(topLeft.y() - viewport.y(), viewport.height() - size.height(), position.y()));
+}
+
+CatPainter::CatPainter(const QString& path, QObject* parent) : QObject(parent), m_path(path)
 {
     // Attempt to load as a movie
     m_movie = new QMovie(path, QByteArray(), this);
@@ -47,41 +115,32 @@ void CatPainter::setPaused(bool paused)
         m_movie->setPaused(paused);
 }
 
-void CatPainter::paint(QPainter* painter, const QRect& viewport)
+QPixmap CatPainter::frame() const
 {
-    QPixmap frame = m_image;
-    if (m_movie && m_movie->isValid()) {
-        frame = m_movie->currentPixmap();
-    }
+    return m_movie ? m_movie->currentPixmap() : m_image;
+}
 
-    auto fit = APPLICATION->settings()->get("CatFit").toString();
-    painter->setOpacity(APPLICATION->settings()->get("CatOpacity").toFloat() / 100);
-    int widWidth = viewport.width();
-    int widHeight = viewport.height();
-    auto aspectMode = Qt::IgnoreAspectRatio;
-    if (fit == "fill") {
-        aspectMode = Qt::KeepAspectRatio;
-    } else if (fit == "fit") {
-        aspectMode = Qt::KeepAspectRatio;
-        if (frame.width() < widWidth)
-            widWidth = frame.width();
-        if (frame.height() < widHeight)
-            widHeight = frame.height();
-    } else if (fit == "cover") {
-        aspectMode = Qt::KeepAspectRatioByExpanding;
-    }
-    const QSize target(widWidth, widHeight);
-    if (m_scaledFrame.isNull() || m_scaledSize != target || m_scaledMode != aspectMode) {
-        m_scaledFrame = frame.scaled(target, aspectMode, Qt::SmoothTransformation);
-        m_scaledSize = target;
-        m_scaledMode = aspectMode;
-    }
-    QRect rectOfPixmap = m_scaledFrame.rect();
-    if (fit == "cover") {
-        rectOfPixmap.moveCenter(viewport.center());
+void CatPainter::paint(QPainter* painter, const QRect& viewport, const CatPlacement& placement)
+{
+    const auto source = frame();
+    const auto target = placement.target(source.size(), viewport);
+    if (target.isEmpty() || placement.opacity == 0) return;
+    painter->save();
+    painter->setOpacity(painter->opacity() * placement.opacity / 100.0);
+    if (target.width() <= viewport.width() && target.height() <= viewport.height()) {
+        const auto size = target.size().toSize();
+        if (m_scaledFrame.size() != size)
+            m_scaledFrame = source.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        painter->drawPixmap(target.topLeft().toPoint(), m_scaledFrame);
     } else {
-        rectOfPixmap.moveBottomRight(viewport.bottomRight());
+        // Crop before scaling: a wide pack in Cover mode must never allocate a
+        // giant zoomed pixmap just to show a small section of the source.
+        const auto visible = target.intersected(QRectF(viewport));
+        const qreal sx = source.width() / target.width(), sy = source.height() / target.height();
+        const QRectF crop((visible.x() - target.x()) * sx, (visible.y() - target.y()) * sy,
+                          visible.width() * sx, visible.height() * sy);
+        painter->setRenderHint(QPainter::SmoothPixmapTransform);
+        painter->drawPixmap(visible, source, crop);
     }
-    painter->drawPixmap(rectOfPixmap.topLeft(), m_scaledFrame);
-    painter->setOpacity(1.0);
-};
+    painter->restore();
+}

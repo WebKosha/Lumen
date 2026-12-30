@@ -2,6 +2,7 @@
 #include <QtTest>
 #include <QApplication>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QFontComboBox>
 #include <QCryptographicHash>
 #include <QDir>
@@ -40,6 +41,7 @@
 #include "ui/SettingsWheelGuard.h"
 #include "settings/INISettingsObject.h"
 #include "ui/dialogs/ThemeEditorDialog.h"
+#include "ui/dialogs/CatEditorDialog.h"
 #include "ui/dialogs/ChooseOfflineNameDialog.h"
 #include "ui/themes/ThemeManager.h"
 #include "ui/themes/Wallpaper.h"
@@ -608,6 +610,7 @@ class LumenAppearanceTest : public QObject {
         QTest::addColumn<QColor>("selectedInk");
         const QColor light("#eeeeee"), dark("#333333");
         QTest::newRow("amoled") << QColor("#000000") << QColor("#ffffff") << light << dark;
+        QTest::newRow("purple-accent") << QColor("#0b0a10") << QColor("#8061ed") << light << light;
         QTest::newRow("dark-blue-accent") << QColor("#0b1025") << QColor("#163568") << light << light;
         QTest::newRow("yellow-accent") << QColor("#151515") << QColor("#f5df36") << light << dark;
         QTest::newRow("light-surface-dark-selection") << QColor("#f5f5f5") << QColor("#181043") << dark << light;
@@ -638,6 +641,238 @@ class LumenAppearanceTest : public QObject {
         QVERIFY(AdaptiveTheme::contrast(background, normalInk) >= AdaptiveTheme::contrast(background,
             normalInk == QColor("#eeeeee") ? QColor("#333333") : QColor("#eeeeee")));
     }
+    void pageListSelectionMatchesMaterialIcon_data() { materialIconsFollowBackgroundLuminance_data(); }
+    void pageListSelectionMatchesMaterialIcon()
+    {
+        QFETCH(QColor, background);
+        QFETCH(QColor, accent);
+        QFETCH(QColor, normalInk);
+        QFETCH(QColor, selectedInk);
+        const auto oldTheme = QIcon::themeName();
+        const auto paths = QIcon::themeSearchPaths();
+        const auto palette = qApp->palette();
+        const auto oldSheet = qApp->styleSheet();
+        const auto restore = qScopeGuard([&] {
+            QIcon::setThemeName(oldTheme);
+            QIcon::setThemeSearchPaths(paths);
+            qApp->setPalette(palette);
+            qApp->setStyleSheet(oldSheet);
+        });
+        QIcon::setThemeSearchPaths({ ":/icons" });
+        QIcon::setThemeName("flat_white");
+        LumenThemeData theme;
+        theme.fontSize = 13;
+        theme.colors["window"] = background;
+        theme.colors["text"] = normalInk;
+        theme.colors["accent"] = accent;
+        // Deliberately choose the wrong foreground to catch a fallback to the
+        // generic selected text color, even when the icon is already correct.
+        theme.colors["accentText"] = selectedInk == QColor("#eeeeee") ? QColor("#333333") : QColor("#eeeeee");
+        qApp->setPalette(theme.palette());
+        qApp->setStyleSheet(theme.styleSheet());
+        MCPSettingsPage mcp;
+        struct TestPage final : BasePage {
+            QString id() const override { return "appearance-settings"; }
+            QString displayName() const override { return QStringLiteral("Внешний вид"); }
+            QIcon icon() const override { return QIcon::fromTheme("settings"); }
+        } settings;
+        PageModel model;
+        model.setPages({ &mcp, &settings });
+        PageView list;
+        list.setObjectName("settingsPageList");
+        list.setFrameShape(QFrame::NoFrame);
+        list.setIconSize(QSize(24, 24));
+        list.setModel(&model);
+        list.resize(280, 128);
+        list.show();
+        for (int row : { 0, 1 }) {
+            list.setCurrentIndex(model.index(row, 0));
+            QCoreApplication::processEvents();
+            const auto image = list.viewport()->grab().toImage();
+            const auto box = list.visualRect(model.index(row, 0));
+            const auto hasInk = [&](int start, int end) {
+                int inkPixels = 0;
+                for (int y = box.top() + 3; y <= box.bottom() - 3; ++y) {
+                    for (int x = start; x < end; ++x) {
+                        const auto pixel = image.pixelColor(x, y);
+                        if (qAbs(pixel.red() - selectedInk.red()) <= 12 && qAbs(pixel.green() - selectedInk.green()) <= 12 &&
+                            qAbs(pixel.blue() - selectedInk.blue()) <= 12) ++inkPixels;
+                    }
+                }
+                return inkPixels >= 3;
+            };
+            QVERIFY2(hasInk(5, 32), "Selected icon has the wrong ink");
+            QVERIFY2(hasInk(38, box.right() - 10), "Selected label has the wrong ink");
+            QCOMPARE(image.pixelColor(box.right() - 12, box.center().y()), accent);
+        }
+        QCOMPARE(qApp->palette().highlightedText().color(), theme.colors["accentText"]);
+    }
+
+    void catPlacementDefaultsAndDrag()
+    {
+        const QRect viewport(12, 25, 800, 600);
+        const QSize frame(200, 100);
+        CatPlacement cat;
+        QCOMPARE(cat.target(frame, viewport), QRectF(612, 525, 200, 100));
+        cat.scale = 150;
+        cat.moveTo({ 262, 250 }, frame, viewport);
+        QCOMPARE(cat.position, QPoint(500, 500));
+        QCOMPARE(cat.target(frame, viewport), QRectF(262, 250, 300, 150));
+        QCOMPARE(cat.target(frame, { 0, 0, 1200, 900 }), QRectF(450, 375, 300, 150));
+        cat.moveTo({ -15, 900 }, frame, viewport);
+        QCOMPARE(cat.position, QPoint(0, 1000));
+        cat.fit = "cover";
+        cat.reset();
+        QCOMPARE(cat.target(frame, viewport), QRectF(-188, 25, 1200, 600));
+        cat.moveTo({ -388, 75 }, frame, viewport);
+        QCOMPARE(cat.position, QPoint(1000, 500));
+        cat.fit = "fill";
+        cat.reset();
+        QCOMPARE(cat.target(frame, viewport), QRectF(12, 225, 800, 400));
+        cat.fit = "stretch";
+        QCOMPARE(cat.target(frame, viewport), QRectF(viewport));
+        cat.scale = 50;
+        QCOMPARE(cat.target(frame, viewport), QRectF(412, 325, 400, 300));
+        QVERIFY(cat.target({}, viewport).isEmpty());
+        QVERIFY(cat.target(frame, {}).isEmpty());
+    }
+
+    void catPlacementRoundTripAndLegacySettings()
+    {
+        QTemporaryDir dir;
+        const auto filename = dir.filePath("test.cfg");
+        const auto registerKeys = [](SettingsObject& settings) {
+            settings.registerSetting("CatScale", 100);
+            settings.registerSetting("CatPositionX", -1);
+            settings.registerSetting("CatPositionY", -1);
+            settings.registerSetting("CatFit", "fit");
+            settings.registerSetting("CatOpacity", 100);
+        };
+        {
+            INISettingsObject settings(filename);
+            registerKeys(settings);
+            settings.set("CatFit", "cover");
+            QCOMPARE(CatPlacement::read(&settings).position, QPoint(500, 500));
+            settings.set("CatFit", "strech");
+            auto cat = CatPlacement::read(&settings);
+            QCOMPARE(cat.fit, QString("stretch"));
+            QCOMPARE(cat.position, QPoint(1000, 1000));
+            cat.position = { 123, 987 };
+            cat.opacity = 62;
+            cat.scale = 135;
+            cat.write(&settings);
+        }
+        INISettingsObject other(filename);
+        registerKeys(other);
+        const auto loaded = CatPlacement::read(&other);
+        QCOMPARE(loaded.position, QPoint(123, 987));
+        QCOMPARE(loaded.scale, 135);
+        QCOMPARE(loaded.opacity, 62);
+        other.set("CatPositionX", "bad input");
+        other.set("CatPositionY", -15);
+        other.set("CatScale", 1000000);
+        QCOMPARE(CatPlacement::read(&other).position, QPoint(1000, 1000));
+        QCOMPARE(CatPlacement::read(&other).scale, 100);
+    }
+
+    void catRendererClipsOversizeAndRestoresOpacity()
+    {
+        QTemporaryDir dir;
+        QImage source(200, 100, QImage::Format_ARGB32);
+        source.fill(Qt::red);
+        QPainter fill(&source);
+        fill.fillRect(100, 0, 100, 100, Qt::blue);
+        fill.end();
+        const auto filename = dir.filePath("cat.png");
+        QVERIFY(source.save(filename));
+        CatPainter cat(filename);
+        QCOMPARE(cat.frameSize(), source.size());
+        QImage target(120, 120, QImage::Format_ARGB32);
+        target.fill(Qt::black);
+        QPainter painter(&target);
+        CatPlacement placement;
+        placement.fit = "cover";
+        placement.scale = 300;
+        placement.position = { 0, 0 };
+        cat.paint(&painter, { 10, 10, 100, 100 }, placement);
+        QCOMPARE(target.pixelColor(50, 50), QColor(Qt::red));
+        QCOMPARE(target.pixelColor(110, 20), QColor(Qt::black));
+        placement.position = { 1000, 1000 };
+        cat.paint(&painter, { 10, 10, 100, 100 }, placement);
+        QCOMPARE(target.pixelColor(50, 50), QColor(Qt::blue));
+        painter.setOpacity(0.5);
+        placement.opacity = 50;
+        placement.scale = 25;
+        cat.paint(&painter, { 10, 10, 100, 100 }, placement);
+        QCOMPARE(painter.opacity(), 0.5);
+        QVERIFY(!painter.testRenderHint(QPainter::SmoothPixmapTransform));
+    }
+
+    void catEditorMovesResizesResetsAndReleasesViewport()
+    {
+        QWidget viewport;
+        viewport.resize(800, 600);
+        viewport.show();
+        QDialog settings;
+        settings.show();
+        CatEditorDialog editor({}, QSize(200, 100), &viewport, false, &viewport);
+        editor.showAlongside(&viewport, &settings);
+        auto* handles = viewport.findChild<QWidget*>("catHandles");
+        auto* percent = editor.findChild<QSpinBox*>("catScale");
+        auto* slider = editor.findChild<QSlider*>("catScaleSlider");
+        auto* x = editor.findChild<QDoubleSpinBox*>("catPositionX");
+        auto* y = editor.findChild<QDoubleSpinBox*>("catPositionY");
+        QVERIFY(handles && percent && slider && x && y);
+        QVERIFY(handles->isVisible() && !settings.isVisible());
+        QTest::mousePress(handles, Qt::LeftButton, {}, { 700, 550 });
+        QTest::mouseMove(handles, { 400, 300 });
+        QTest::mouseRelease(handles, Qt::LeftButton, {}, { 400, 300 });
+        QCOMPARE(editor.placement().position, QPoint(500, 500));
+        QCOMPARE(x->value(), 50.0);
+        QCOMPARE(y->value(), 50.0);
+        QTest::mousePress(handles, Qt::LeftButton, {}, { 494, 344 });
+        QTest::mouseRelease(handles, Qt::LeftButton, {}, { 594, 394 });
+        QCOMPARE(editor.placement().scale, 150);
+        QCOMPARE(percent->value(), 150);
+        QCOMPARE(slider->value(), 150);
+        const auto box = editor.placement().target({ 200, 100 }, viewport.rect());
+        QVERIFY((box.topLeft() - QPointF(300, 250)).manhattanLength() < 1.0);
+        slider->setValue(80);
+        QCOMPARE(editor.placement().scale, 80);
+        x->setValue(63.4);
+        QCOMPARE(editor.placement().position.x(), 634);
+        editor.findChild<QPushButton*>("centerCat")->click();
+        QCOMPARE(editor.placement().position, QPoint(500, 500));
+        viewport.resize(950, 720);
+        QTRY_COMPARE(handles->size(), viewport.size());
+        editor.findChild<QPushButton*>("resetCat")->click();
+        QCOMPARE(editor.placement().position, QPoint(1000, 1000));
+        QCOMPARE(editor.placement().scale, 100);
+        QTest::keyClick(handles, Qt::Key_Escape);
+        QVERIFY(!handles->isVisible() && !editor.isVisible() && settings.isVisible());
+        QCOMPARE(editor.result(), int(QDialog::Rejected));
+    }
+
+    void oversizedCatCanBeShrunkFromVisibleCorners()
+    {
+        QWidget viewport;
+        viewport.resize(500, 400);
+        viewport.show();
+        CatPlacement placement;
+        placement.fit = "cover";
+        placement.reset();
+        placement.scale = 200;
+        CatEditorDialog editor(placement, QSize(200, 100), &viewport, true, &viewport);
+        editor.showAlongside(&viewport);
+        auto* handles = viewport.findChild<QWidget*>("catHandles");
+        QVERIFY(handles && handles->isVisible());
+        QTest::mousePress(handles, Qt::LeftButton, {}, { 494, 394 });
+        QTest::mouseRelease(handles, Qt::LeftButton, {}, { 394, 344 });
+        QVERIFY(editor.placement().scale < placement.scale);
+        editor.accept();
+        QVERIFY(!handles->isVisible());
+    }
+
     void wheelScrollsSettingsWithoutChangingParameters()
     {
         SettingsWheelGuard guard;

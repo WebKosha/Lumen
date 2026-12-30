@@ -20,6 +20,7 @@
 
 #include <QObject>
 #include <algorithm>
+#include <limits>
 
 QStringList JavaPerformance::getBaseOptimizationArgs(const JavaVersion& version, const GarbageCollectorPreset preset)
 {
@@ -141,17 +142,65 @@ QStringList JavaPerformance::getCompletePerformanceArgs(const JavaVersion& versi
     return allArgs;
 }
 
-JavaPerformance::MemoryLimits JavaPerformance::recommendMemory(std::uint64_t totalMiB, std::uint64_t availableMiB, int modCount,
-                                                              bool modernMinecraft, bool is64Bit)
+int JavaPerformance::defaultHeapMiB(std::uint64_t totalMiB)
 {
-    const int desired = modCount > 500 ? 8192 : modCount > 250 ? 6144 : modCount > 100 ? 4096 : modCount > 0 ? 3072 : modernMinecraft ? 2048 : 1024;
-    auto budget = totalMiB == 0 ? std::uint64_t{2048} : std::min(totalMiB / 2, totalMiB > 2048 ? totalMiB - 2048 : std::uint64_t{512});
-    if (availableMiB != 0)
-        budget = std::min(budget, availableMiB - std::min<std::uint64_t>(availableMiB / 4, 1024));
-    if (!is64Bit)
-        budget = std::min<std::uint64_t>(budget, 1536);
-    const auto maximum = static_cast<int>(std::max<std::uint64_t>(512, std::min<std::uint64_t>(desired, budget) / 256 * 256));
+    if (!totalMiB) return 2048;
+    return static_cast<int>(std::clamp<std::uint64_t>(totalMiB / 2, 1, std::numeric_limits<int>::max()));
+}
+
+namespace {
+// -Xmx is a ceiling, not an allocation. Keep the default stable when other apps
+// are open, but only raise it if there is actual headroom for native allocations.
+int growthLimit(std::uint64_t totalMiB, std::uint64_t availableMiB)
+{
+    if (!totalMiB || availableMiB <= 1024) return 0;
+    const auto reserve = std::max<std::uint64_t>(totalMiB / 4, 2048);
+    if (totalMiB <= reserve) return 0;
+    return static_cast<int>(std::min<std::uint64_t>({ totalMiB - reserve, availableMiB - 1024, std::numeric_limits<int>::max() }));
+}
+}  // namespace
+
+JavaPerformance::MemoryLimits JavaPerformance::recommendMemory(std::uint64_t totalMiB, std::uint64_t availableMiB, int modCount,
+                                                              bool modernMinecraft, bool is64Bit, int packMiB)
+{
+    const int estimate = modCount > 500 ? 8192 : modCount > 250 ? 6144 : modCount > 100 ? 4096 : modCount > 0 ? 3072 : modernMinecraft ? 2048 : 1024;
+    const int desired = std::max(estimate, packMiB);
+    int maximum = std::max(defaultHeapMiB(totalMiB), std::min(desired, growthLimit(totalMiB, availableMiB)));
+    if (!is64Bit) maximum = std::min(maximum, 1536);
     return { .minimum = std::min(512, maximum), .maximum = maximum, .recommended = desired };
+}
+
+void JavaPerformance::StartupHeap::observe(const QString& line)
+{
+    if (m_finished) return;
+    // Do not rejoin a world or server after a gameplay crash. Different versions
+    // log different startup milestones, so also enforce a time limit at exit.
+    if (line.contains("textures/atlas/gui.png-atlas") || line.contains("Starting integrated minecraft server") ||
+        line.contains("Connecting to ") || line.contains("[CHAT]") || line.contains("Joining world") ||
+        line.contains("Could not reserve enough space") || line.contains("Native memory allocation") ||
+        line.contains("insufficient memory for the Java Runtime Environment") || line.contains("os::commit_memory")) {
+        m_finished = true;
+        return;
+    }
+    if (!line.contains("java.lang.OutOfMemoryError:")) return;
+    if (line.contains("java.lang.OutOfMemoryError: Java heap space") || line.contains("java.lang.OutOfMemoryError: GC overhead limit exceeded"))
+        m_heapError = true;
+    else
+        m_finished = true;  // Metaspace, direct buffers, thread creation, oversized arrays, etc.
+}
+
+int JavaPerformance::StartupHeap::nextMaximum(int currentMiB, std::uint64_t totalMiB, std::uint64_t availableMiB, qint64 elapsedMs)
+{
+    if (!exhausted() || m_retries >= 2 || elapsedMs < 0 || elapsedMs > 10 * 60 * 1000 || currentMiB <= 0) return 0;
+    const int limit = growthLimit(totalMiB, availableMiB);
+    if (limit - currentMiB < 256) return 0;
+    // Try a 25% increase first. A second confirmed failure can use the remaining
+    // budget. Never repeat the same value or retry without a fresh heap error.
+    const int step = std::max(512, currentMiB / 4);
+    const int next = m_retries == 0 ? currentMiB + std::min(step, limit - currentMiB) : limit;
+    ++m_retries;
+    m_heapError = false;
+    return next;
 }
 
 bool JavaPerformance::hasCustomCollector(const QStringList& arguments)

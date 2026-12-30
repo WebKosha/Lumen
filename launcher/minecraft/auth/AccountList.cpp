@@ -524,11 +524,10 @@ bool AccountList::saveList()
     if (!FS::ensureFilePathExists(m_listFilePath))
         return false;
 
-    // make sure the file wasn't overwritten with a folder before (fixes a bug)
-    QFileInfo finfo(m_listFilePath);
-    if (finfo.isDir()) {
-        QDir badDir(m_listFilePath);
-        badDir.removeRecursively();
+    // A folder at this path may contain user data. Leave it untouched.
+    if (QFileInfo(m_listFilePath).isDir()) {
+        qWarning() << "Cannot save accounts: the destination is a directory";
+        return false;
     }
 
     qDebug() << "Writing account list to" << m_listFilePath;
@@ -568,7 +567,11 @@ bool AccountList::saveList()
     }
 
     // Write the JSON to the file.
-    file.write(doc.toJson());
+    const auto bytes = doc.toJson();
+    if (file.write(bytes) != bytes.size()) {
+        file.cancelWriting();
+        return false;
+    }
     file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser);
     if (file.commit()) {
         qDebug() << "Saved account list to" << m_listFilePath;

@@ -30,6 +30,7 @@
 #include "Application.h"
 #include "BuildConfig.h"
 #include "HardwareInfo.h"
+#include "java/JavaPerformance.h"
 
 JavaWizardWidget::JavaWizardWidget(QWidget* parent)
     : QWidget(parent), m_availableMemory(HardwareInfo::totalRamMiB()), m_memoryTimer(new QTimer(this))
@@ -82,10 +83,13 @@ void JavaWizardWidget::setupUi()
     m_gridLayout2 = new QGridLayout(m_memoryGroupBox);
     m_gridLayout2->setObjectName(QStringLiteral("gridLayout_2"));
     m_gridLayout2->setColumnStretch(0, 1);
+    m_autoMemory = new QCheckBox(m_memoryGroupBox);
+    m_autoMemory->setObjectName("automaticMemoryCheckBox");
+    m_gridLayout2->addWidget(m_autoMemory, 0, 0, 1, 3);
 
     m_labelMinMem = new QLabel(m_memoryGroupBox);
     m_labelMinMem->setObjectName(QStringLiteral("labelMinMem"));
-    m_gridLayout2->addWidget(m_labelMinMem, 0, 0, 1, 1);
+    m_gridLayout2->addWidget(m_labelMinMem, 1, 0, 1, 1);
 
     m_minMemSpinBox = new QSpinBox(m_memoryGroupBox);
     m_minMemSpinBox->setObjectName(QStringLiteral("minMemSpinBox"));
@@ -94,11 +98,11 @@ void JavaWizardWidget::setupUi()
     m_minMemSpinBox->setMaximum(1048576);
     m_minMemSpinBox->setSingleStep(128);
     m_labelMinMem->setBuddy(m_minMemSpinBox);
-    m_gridLayout2->addWidget(m_minMemSpinBox, 0, 1, 1, 1);
+    m_gridLayout2->addWidget(m_minMemSpinBox, 1, 1, 1, 1);
 
     m_labelMaxMem = new QLabel(m_memoryGroupBox);
     m_labelMaxMem->setObjectName(QStringLiteral("labelMaxMem"));
-    m_gridLayout2->addWidget(m_labelMaxMem, 1, 0, 1, 1);
+    m_gridLayout2->addWidget(m_labelMaxMem, 2, 0, 1, 1);
 
     m_maxMemSpinBox = new QSpinBox(m_memoryGroupBox);
     m_maxMemSpinBox->setObjectName(QStringLiteral("maxMemSpinBox"));
@@ -107,16 +111,22 @@ void JavaWizardWidget::setupUi()
     m_maxMemSpinBox->setMaximum(1048576);
     m_maxMemSpinBox->setSingleStep(128);
     m_labelMaxMem->setBuddy(m_maxMemSpinBox);
-    m_gridLayout2->addWidget(m_maxMemSpinBox, 1, 1, 1, 1);
+    m_gridLayout2->addWidget(m_maxMemSpinBox, 2, 1, 1, 1);
 
     m_labelMaxMemIcon = new QLabel(m_memoryGroupBox);
     m_labelMaxMemIcon->setObjectName(QStringLiteral("labelMaxMemIcon"));
-    m_gridLayout2->addWidget(m_labelMaxMemIcon, 1, 2, 1, 1);
+    m_gridLayout2->addWidget(m_labelMaxMemIcon, 2, 2, 1, 1);
+    connect(m_autoMemory, &QCheckBox::toggled, this, [this](bool automatic) {
+        for (auto* widget : { m_labelMinMem, m_labelMaxMem, m_labelMaxMemIcon }) widget->setVisible(!automatic);
+        m_minMemSpinBox->setVisible(!automatic);
+        m_maxMemSpinBox->setVisible(!automatic);
+        if (!m_javaPathTextBox->text().isEmpty()) checkJavaPathOnEdit(m_javaPathTextBox->text());
+    });
 
     m_labelPermGen = new QLabel(m_memoryGroupBox);
     m_labelPermGen->setObjectName(QStringLiteral("labelPermGen"));
     m_labelPermGen->setText(QStringLiteral("PermGen:"));
-    m_gridLayout2->addWidget(m_labelPermGen, 2, 0, 1, 1);
+    m_gridLayout2->addWidget(m_labelPermGen, 3, 0, 1, 1);
     m_labelPermGen->setVisible(false);
 
     m_permGenSpinBox = new QSpinBox(m_memoryGroupBox);
@@ -125,7 +135,7 @@ void JavaWizardWidget::setupUi()
     m_permGenSpinBox->setMinimum(4);
     m_permGenSpinBox->setMaximum(1048576);
     m_permGenSpinBox->setSingleStep(8);
-    m_gridLayout2->addWidget(m_permGenSpinBox, 2, 1, 1, 1);
+    m_gridLayout2->addWidget(m_permGenSpinBox, 3, 1, 1, 1);
     m_permGenSpinBox->setVisible(false);
 
     m_verticalLayout->addWidget(m_memoryGroupBox);
@@ -198,6 +208,7 @@ void JavaWizardWidget::initialize()
     m_minMemSpinBox->setValue(static_cast<int>(m_observedMinMemory));
     m_maxMemSpinBox->setValue(static_cast<int>(m_observedMaxMemory));
     m_permGenSpinBox->setValue(static_cast<int>(m_observedPermGenMemory));
+    m_autoMemory->setChecked(s->get("AutomaticMemory").toBool());
     updateThresholds();
     if (BuildConfig.JAVA_DOWNLOADER_ENABLED) {
         m_autodownloadCheckBox->setChecked(true);
@@ -229,7 +240,7 @@ JavaWizardWidget::ValidationStatus JavaWizardWidget::validate()
         case JavaStatus::ReturnedInvalidData: {
             if (!(BuildConfig.JAVA_DOWNLOADER_ENABLED && m_autodownloadCheckBox->isChecked())) {  // the java will not be autodownloaded
                 int button = QMessageBox::No;
-                if (m_result.mojangPlatform == "32" && maxHeapSize() > 2048) {
+                if (!automaticMemory() && m_result.mojangPlatform == "32" && maxHeapSize() > 2048) {
                     button = CustomMessageBox::selectable(
                                  this, tr("32-bit Java detected"),
                                  tr("You selected a 32-bit installation of Java, but allocated more than 2048MiB as maximum memory.\n"
@@ -279,6 +290,11 @@ JavaWizardWidget::ValidationStatus JavaWizardWidget::validate()
 QString JavaWizardWidget::javaPath() const
 {
     return m_javaPathTextBox->text();
+}
+
+bool JavaWizardWidget::automaticMemory() const
+{
+    return m_autoMemory->isChecked();
 }
 
 int JavaWizardWidget::maxHeapSize() const
@@ -451,7 +467,8 @@ void JavaWizardWidget::checkJavaPath(const QString& path)
     }
     setJavaStatus(JavaStatus::Pending);
     m_checker.reset(
-        new JavaChecker(path, "", minHeapSize(), maxHeapSize(), m_permGenSpinBox->isVisible() ? m_permGenSpinBox->value() : 0, 0));
+        new JavaChecker(path, "", automaticMemory() ? 0 : minHeapSize(), automaticMemory() ? 0 : maxHeapSize(),
+                        m_permGenSpinBox->isVisible() ? m_permGenSpinBox->value() : 0, 0));
     connect(m_checker.get(), &JavaChecker::checkFinished, this, &JavaWizardWidget::checkFinished);
     m_checker->start();
 }
@@ -484,6 +501,9 @@ void JavaWizardWidget::checkFinished(const JavaChecker::Result& result)
 void JavaWizardWidget::retranslate()
 {
     m_memoryGroupBox->setTitle(tr("Memory"));
+    m_autoMemory->setText(tr("Automatic memory: 50% of RAM by default"));
+    m_autoMemory->setToolTip(tr("Initial: %1 MiB. Limit: %2 MiB. Lumen can raise it at startup if needed.")
+                                 .arg(512).arg(JavaPerformance::defaultHeapMiB(m_availableMemory)));
     m_maxMemSpinBox->setToolTip(tr("The maximum amount of memory Minecraft is allowed to use."));
     m_labelMinMem->setText(tr("Minimum memory allocation:"));
     m_labelMaxMem->setText(tr("Maximum memory allocation:"));

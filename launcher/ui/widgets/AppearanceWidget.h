@@ -21,6 +21,7 @@
 #pragma once
 
 #include <QDialog>
+#include "ui/themes/CatPainter.h"
 
 
 class SettingsObject;
@@ -45,7 +46,8 @@ class AppearanceWidget : public QWidget {
    private:
     void applyIconTheme(int index);
     void applyWidgetTheme(int index);
-    void applyCatTheme(int index);
+    void previewCat();
+    void openCatEditor();
     void applySnow(bool visible);
     void loadThemeSettings();
     void openThemeEditor(bool copy);
@@ -54,4 +56,5 @@ class AppearanceWidget : public QWidget {
     Ui::AppearanceWidget* m_ui;
     bool m_themesOnly;
     BackgroundSettingsWidget* m_background = nullptr;
+    CatPlacement m_catPlacement;
 };

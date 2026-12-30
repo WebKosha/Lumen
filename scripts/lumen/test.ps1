@@ -6,6 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $prefix = Join-Path $ToolsRoot 'msys64\ucrt64'
+$testJava = Get-ChildItem -LiteralPath (Join-Path $ToolsRoot 'jdk17') -Filter java.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
 $sourceRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 if (Select-String -LiteralPath (Join-Path $sourceRoot 'tests\FileSystem_test.cpp') -Pattern 'runPrivileged\s*\(' -Quiet) {
     throw 'Refusing to test a source tree that requests elevation from FileSystem_test.'
@@ -85,6 +86,9 @@ try {
         $info.EnvironmentVariables['QT_QPA_PLATFORM'] = 'offscreen'
         $info.EnvironmentVariables['QT_MEDIA_BACKEND'] = 'ffmpeg'
         $info.EnvironmentVariables['QT_FFMPEG_DECODING_HW_DEVICE_TYPES'] = ','
+        if ($test.Name -eq 'LumenLaunchDefaults' -and $testJava -and -not $env:LUMEN_TEST_JAVA) {
+            $info.EnvironmentVariables['LUMEN_TEST_JAVA'] = $testJava.FullName
+        }
         $process = [Diagnostics.Process]::Start($info)
         if (-not $process.WaitForExit(120000)) {
             $process.Kill()

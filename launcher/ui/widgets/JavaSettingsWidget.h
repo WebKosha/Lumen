@@ -73,6 +73,8 @@ class JavaSettingsWidget : public QWidget {
 
    private:
     void setupPinnedJavaRows();
+    JavaPerformance::MemoryLimits previewMemory() const;
+    void updateMemoryMode();
     void warnAboutUnresolvablePinnedPaths() const;
 
     MinecraftInstance* m_instance;
@@ -81,4 +83,6 @@ class JavaSettingsWidget : public QWidget {
     unique_qobject_ptr<JavaCommon::TestCheck> m_checker;
     QMap<int, QLineEdit*> m_pinnedJavaEdits;
     JavaChecker::Ptr m_versionChecker;
+    QStringList m_performanceArgs;
+    bool m_is64Bit = true;
 };

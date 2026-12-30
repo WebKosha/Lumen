@@ -868,6 +868,8 @@ SET(LAUNCHER_SOURCES
     ui/dialogs/LivePreviewDialog.h
     ui/dialogs/BackgroundEditorDialog.cpp
     ui/dialogs/BackgroundEditorDialog.h
+    ui/dialogs/CatEditorDialog.cpp
+    ui/dialogs/CatEditorDialog.h
     ui/dialogs/MinecraftOptionsDialog.cpp
     ui/dialogs/MinecraftOptionsDialog.h
     ui/widgets/BackgroundSettingsWidget.cpp

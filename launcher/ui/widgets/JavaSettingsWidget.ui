@@ -205,8 +205,14 @@
       <layout class="QVBoxLayout" name="verticalLayout_2">
        <item>
         <widget class="QCheckBox" name="automaticMemoryCheckBox">
-         <property name="text"><string>Automatically choose memory for this computer and mod count (recommended)</string></property>
-         <property name="toolTip"><string>Keeps the initial heap small, reserves memory for the operating system, and respects 32-bit Java limits. Disable to use the values below.</string></property>
+         <property name="text"><string>Automatic memory: 50% of RAM by default</string></property>
+         <property name="toolTip"><string>Java starts with a small heap. If a pack needs more memory, Lumen can raise the limit and retry startup up to twice when enough RAM is free. Disable to set memory manually.</string></property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="automaticMemorySummary">
+         <property name="wordWrap"><bool>true</bool></property>
+         <property name="textInteractionFlags"><set>Qt::TextInteractionFlag::TextSelectableByMouse</set></property>
         </widget>
        </item>
       <item>
@@ -492,6 +498,7 @@
   <tabstop>autodownloadJavaCheckBox</tabstop>
   <tabstop>javaTestBtn</tabstop>
   <tabstop>javaDownloadBtn</tabstop>
+  <tabstop>automaticMemoryCheckBox</tabstop>
   <tabstop>minMemSpinBox</tabstop>
   <tabstop>maxMemSpinBox</tabstop>
   <tabstop>permGenSpinBox</tabstop>

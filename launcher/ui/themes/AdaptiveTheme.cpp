@@ -24,12 +24,16 @@ QColor AdaptiveTheme::foreground(const QColor& background, const QColor& light, 
     return contrast(background, light) >= contrast(background, dark) ? light : dark;
 }
 
+QColor AdaptiveTheme::materialForeground(const QColor& background)
+{
+    return foreground(background, QColor(0xee, 0xee, 0xee), QColor(0x33, 0x33, 0x33));
+}
+
 QIcon AdaptiveTheme::materialIcon(const QIcon& icon, const QPalette& palette)
 {
     if ((QIcon::themeName() != "flat_white" && QIcon::themeName() != "flat") || icon.name().isEmpty()) return icon;
-    const QColor white("#eeeeee"), black("#333333");
     auto glyph = [&](QPalette::ColorRole role) {
-        const auto pack = foreground(palette.color(role), white, black) == white ? QString("flat_white") : QString("flat");
+        const auto pack = materialForeground(palette.color(role)) == QColor("#eeeeee") ? QString("flat_white") : QString("flat");
         return QIcon(":/icons/" + pack + "/scalable/" + icon.name() + ".svg").pixmap(QSize(48, 48));
     };
     QIcon result;

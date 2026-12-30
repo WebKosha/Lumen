@@ -280,7 +280,7 @@ void ThemeManager::setIconTheme(const QString& name)
 void ThemeManager::syncIconContrast()
 {
     if (m_requestedIconTheme == "flat_white" || m_requestedIconTheme == "flat") {
-        const auto ink = AdaptiveTheme::foreground(qApp->palette().button().color(), QColor("#eeeeee"), QColor("#333333"));
+        const auto ink = AdaptiveTheme::materialForeground(qApp->palette().button().color());
         QIcon::setThemeName(ink == QColor("#eeeeee") ? "flat_white" : "flat");
     }
 }

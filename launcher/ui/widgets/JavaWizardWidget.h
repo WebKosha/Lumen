@@ -50,6 +50,7 @@ class JavaWizardWidget : public QWidget {
     QString javaPath() const;
     bool autoDetectJava() const;
     bool autoDownloadJava() const;
+    bool automaticMemory() const;
 
     void updateThresholds();
 
@@ -80,6 +81,7 @@ class JavaWizardWidget : public QWidget {
     QHBoxLayout* m_horizontalLayout = nullptr;
 
     QGroupBox* m_memoryGroupBox = nullptr;
+    QCheckBox* m_autoMemory = nullptr;
     QGridLayout* m_gridLayout2 = nullptr;
     QSpinBox* m_maxMemSpinBox = nullptr;
     QLabel* m_labelMinMem = nullptr;

@@ -41,9 +41,11 @@
 
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QTimer>
 
 #include "Application.h"
 #include "FileSystem.h"
+#include "HardwareInfo.h"
 #include "launch/LaunchTask.h"
 #include "minecraft/MinecraftInstance.h"
 
@@ -69,6 +71,10 @@ LauncherPartLaunch::LauncherPartLaunch(LaunchTask* parent)
     }
 
     connect(&m_process, &LoggedProcess::log, this, &LauncherPartLaunch::logLines);
+    connect(&m_process, &LoggedProcess::log, this, [this](const QStringList& lines, MessageLevel level) {
+        if (!m_watchHeap || (level != MessageLevel::StdOut && level != MessageLevel::StdErr)) return;
+        for (const auto& line : lines) m_startupHeap.observe(line);
+    });
     connect(&m_process, &LoggedProcess::stateChanged, this, &LauncherPartLaunch::on_state);
 }
 
@@ -119,11 +125,6 @@ void LauncherPartLaunch::executeTask()
 
     auto javaPath = FS::ResolveExecutable(instance->settings()->get("JavaPath").toString());
 
-    m_process.setProcessEnvironment(instance->createLaunchEnvironment());
-
-    // make detachable - this will keep the process running even if the object is destroyed
-    m_process.setDetachable(true);
-
     auto classPath = instance->getClassPath();
     classPath.prepend(jarPath);
 
@@ -149,7 +150,14 @@ void LauncherPartLaunch::executeTask()
 #endif
     args << "org.prismlauncher.EntryPoint";
 
-    qDebug() << args.join(' ');
+    launchProcess(javaPath, std::move(args));
+}
+
+void LauncherPartLaunch::launchProcess(const QString& javaPath, QStringList args)
+{
+    auto* instance = m_parent->instance();
+    m_process.setProcessEnvironment(instance->createLaunchEnvironment());
+    m_process.setDetachable(true);
 
     QString wrapperCommandStr = instance->getWrapperCommand().trimmed();
     if (!wrapperCommandStr.isEmpty()) {
@@ -164,12 +172,24 @@ void LauncherPartLaunch::executeTask()
         }
         emit logLine("Wrapper command is:\n" + wrapperCommandStr + "\n\n", MessageLevel::Launcher);
         args.prepend(javaPath);
-        m_process.start(wrapperCommand, wrapperArgs + args);
+        m_process.setProgram(wrapperCommand);
+        m_process.setArguments(wrapperArgs + args);
     } else {
-        m_process.start(javaPath, args);
+        auto* settings = instance->settings();
+        m_watchHeap = settings->get("AutomaticMemory").toBool() && settings->get("JavaArchitecture").toString() == "64" &&
+                      settings->get("Profiler").toString().isEmpty();
+        m_process.setProgram(javaPath);
+        m_process.setArguments(args);
     }
+    startJava();
+}
+
+void LauncherPartLaunch::startJava()
+{
+    m_process.start();
 
 #if defined(Q_OS_LINUX) && defined(ENABLE_GAMEMODE)
+    auto* instance = m_parent->instance();
     if (instance->settings()->get("EnableFeralGamemode").toBool() && APPLICATION->capabilities() & Application::SupportsGameMode) {
         auto pid = m_process.processId();
         if (pid != 0) {
@@ -179,10 +199,48 @@ void LauncherPartLaunch::executeTask()
 #endif
 }
 
+bool LauncherPartLaunch::retryWithMoreMemory()
+{
+    auto* instance = m_parent->instance();
+    if (!m_watchHeap || m_aborted || !m_startupTime.isValid() || !m_startupHeap.exhausted() ||
+        !instance->settings()->get("AutomaticMemory").toBool()) return false;
+
+    const int previous = instance->memoryLimits().maximum;
+    auto args = m_process.arguments();
+    const auto index = args.lastIndexOf(QString("-Xmx%1m").arg(previous));
+    if (index < 0) return false;
+    // The JVM cannot increase -Xmx after startup. Only restart a failed Java
+    // process, once it has released its memory. Do not rerun hooks or downloads.
+    const auto next = m_startupHeap.nextMaximum(previous, HardwareInfo::totalRamMiB(), HardwareInfo::availableRamMiB(), m_startupTime.elapsed());
+    if (!next) {
+        emit logLine(tr("Java ran out of heap space. Automatic retries stopped. Close other applications or check the memory limit."),
+                     MessageLevel::Warning);
+        return false;
+    }
+    instance->raiseLaunchHeap(next);
+    args[index] = QString("-Xmx%1m").arg(next);
+    m_parent->setPid(-1);
+    emit logLine(tr("Java ran out of heap space at startup. Retrying with %1 MiB instead of %2 MiB.").arg(next).arg(previous),
+                 MessageLevel::Warning);
+    QTimer::singleShot(0, this, [this, args] {
+        if (m_aborted) {
+            on_state(LoggedProcess::Aborted);
+            return;
+        }
+        m_process.setArguments(args);
+        m_process.setProcessEnvironment(m_parent->instance()->createLaunchEnvironment());
+        startJava();
+    });
+    return true;
+}
+
 void LauncherPartLaunch::on_state(LoggedProcess::State state)
 {
+    const bool failed = state == LoggedProcess::Crashed || (state == LoggedProcess::Finished && m_process.exitCode() != 0);
+    if (failed && retryWithMoreMemory()) return;
     switch (state) {
         case LoggedProcess::FailedToStart: {
+            if (m_startupHeap.retried()) m_parent->instance()->setMinecraftRunning(false);
             //: Error message displayed if instace can't start
             const char* reason = QT_TR_NOOP("Could not launch Minecraft: %1");
             emit logLine(QString(reason).arg(m_process.errorString()), MessageLevel::Fatal);
@@ -210,6 +268,7 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
                 emitFailed(tr("Game crashed."));
                 return;
             }
+            if (m_startupHeap.retried() && !m_aborted && !m_startupHeap.exhausted()) instance->rememberLaunchHeap();
             // FIXME: make this work again
             //  m_postlaunchprocess.processEnvironment().insert("INST_EXITCODE", QString(exitCode));
             //  run post-exit
@@ -223,7 +282,8 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
             m_process.write(m_launchScript.toUtf8());
 
             mayProceed = true;
-            emit readyForLaunch();
+            if (m_startupHeap.retried()) proceed();
+            else emit readyForLaunch();
             break;
         default:
             break;
@@ -238,7 +298,10 @@ void LauncherPartLaunch::setWorkingDirectory(const QString& wd)
 void LauncherPartLaunch::proceed()
 {
     if (mayProceed) {
-        m_parent->instance()->setMinecraftRunning(true);
+        if (!m_startupTime.isValid()) {
+            m_startupTime.start();
+            m_parent->instance()->setMinecraftRunning(true);
+        }
         QString launchString("launch\n");
         m_process.write(launchString.toUtf8());
         mayProceed = false;
@@ -247,6 +310,7 @@ void LauncherPartLaunch::proceed()
 
 bool LauncherPartLaunch::abort()
 {
+    m_aborted = true;
     if (mayProceed) {
         mayProceed = false;
         QString launchString("abort\n");

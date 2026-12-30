@@ -57,35 +57,37 @@ LoggedProcess::~LoggedProcess()
     }
 }
 
-QStringList LoggedProcess::reprocess(const QByteArray& data, QStringDecoder& decoder)
+QStringList LoggedProcess::reprocess(const QByteArray& data, QStringDecoder& decoder, QString& leftover)
 {
     QString str = decoder(data);
 
-    if (!m_leftover_line.isEmpty()) {
-        str.prepend(m_leftover_line);
-        m_leftover_line = "";
-    }
+    if (!leftover.isEmpty()) str.prepend(leftover);
 
     auto lines = str.remove(QChar::CarriageReturn).split(QChar::LineFeed);
 
-    m_leftover_line = lines.takeLast();
+    leftover = lines.takeLast();
     return lines;
 }
 
 void LoggedProcess::on_stdErr()
 {
-    auto lines = reprocess(readAllStandardError(), m_err_decoder);
+    auto lines = reprocess(readAllStandardError(), m_err_decoder, m_stderrTail);
     emit log(lines, MessageLevel::StdErr);
 }
 
 void LoggedProcess::on_stdOut()
 {
-    auto lines = reprocess(readAllStandardOutput(), m_out_decoder);
+    auto lines = reprocess(readAllStandardOutput(), m_out_decoder, m_stdoutTail);
     emit log(lines, MessageLevel::StdOut);
 }
 
 void LoggedProcess::on_exit(int exit_code, QProcess::ExitStatus status)
 {
+    // A dying JVM can end its last diagnostic without a line terminator.
+    if (!m_stdoutTail.isEmpty()) emit log({ m_stdoutTail }, MessageLevel::StdOut);
+    if (!m_stderrTail.isEmpty()) emit log({ m_stderrTail }, MessageLevel::StdErr);
+    m_stdoutTail.clear();
+    m_stderrTail.clear();
     // save the exit code
     m_exit_code = exit_code;
 
@@ -158,7 +160,12 @@ void LoggedProcess::on_stateChange(QProcess::ProcessState state)
         case QProcess::NotRunning:
             break;  // let's not - there are too many that handle this already.
         case QProcess::Starting: {
-            if (m_state != LoggedProcess::NotRunning) {
+            if (m_state == Finished || m_state == Crashed || m_state == Aborted || m_state == FailedToStart) {
+                m_out_decoder.resetState();
+                m_err_decoder.resetState();
+                m_exit_code = 0;
+                m_is_aborting = false;
+            } else if (m_state != LoggedProcess::NotRunning) {
                 qWarning() << "Wrong state change for process from state" << m_state << "to" << (int)LoggedProcess::Starting;
             }
             changeState(LoggedProcess::Starting);

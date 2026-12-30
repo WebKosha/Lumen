@@ -79,7 +79,25 @@ namespace JavaPerformance {
         int minimum = 512;
         int maximum = 2048;
         int recommended = 2048;
+        QStringList arguments() const { return { QString("-Xms%1m").arg(minimum), QString("-Xmx%1m").arg(maximum) }; }
     };
-    MemoryLimits recommendMemory(std::uint64_t totalMiB, std::uint64_t availableMiB, int modCount, bool modernMinecraft, bool is64Bit);
+    int defaultHeapMiB(std::uint64_t totalMiB);
+    MemoryLimits recommendMemory(std::uint64_t totalMiB, std::uint64_t availableMiB, int modCount, bool modernMinecraft, bool is64Bit,
+                                 int packMiB = 0);
+
+    // One per launch. Observe only this game's stdout/stderr; a stale crash report
+    // must never trigger a restart. The caller must wait for a failed process exit.
+    class StartupHeap {
+       public:
+        void observe(const QString& line);
+        int nextMaximum(int currentMiB, std::uint64_t totalMiB, std::uint64_t availableMiB, qint64 elapsedMs);
+        bool retried() const { return m_retries > 0; }
+        bool exhausted() const { return m_heapError && !m_finished; }
+
+       private:
+        int m_retries = 0;
+        bool m_heapError = false;
+        bool m_finished = false;
+    };
     bool hasCustomCollector(const QStringList& arguments);
 }

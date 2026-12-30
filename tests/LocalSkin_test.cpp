@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <QtTest>
 #include <QBuffer>
+#include <QCryptographicHash>
+#include <QJsonDocument>
 #include <QAbstractItemView>
 #include <QDir>
 #include <QFile>
@@ -77,6 +79,23 @@ private slots:
         const auto before=QDir(game.filePath("mods")).entryList(QDir::Files);
         QVERIFY(!archive->prepare("1.12.2","neoforge",cache.path(),game.path(),"11111111222233334444555555555555",true));
         QCOMPARE(QDir(game.filePath("mods")).entryList(QDir::Files),before);
+        // A previously installed, unmodified jar must be replaced at the next
+        // launch so existing instances also receive the new pack metadata.
+        QFile managed(game.filePath("mods/lumen-local-skins.jar"));
+        QVERIFY(managed.open(QIODevice::ReadOnly));
+        const auto original = managed.readAll();
+        managed.close();
+        QVERIFY(archive->prepare("1.21.1","forge",cache.path(),game.path(),"11111111222233334444555555555555",true));
+        QVERIFY(managed.open(QIODevice::ReadOnly));
+        const auto upgraded = managed.readAll();
+        managed.close();
+        QVERIFY(upgraded != original);
+        QVERIFY(upgraded.contains("pack.mcmeta"));
+        QFile receipt(game.filePath("config/lumen-skins/installed-mod.json"));
+        QVERIFY(receipt.open(QIODevice::ReadOnly));
+        QCOMPARE(QJsonDocument::fromJson(receipt.readAll()).object().value("sha256").toString(),
+                 QString::fromLatin1(QCryptographicHash::hash(upgraded, QCryptographicHash::Sha256).toHex()));
+        receipt.close();
         QFile edited(game.filePath("mods/lumen-local-skins.jar"));QVERIFY(edited.open(QIODevice::WriteOnly));edited.write("user-owned edited mod");edited.close();
         QVERIFY(!archive->prepare("1.12.2","forge",cache.path(),game.path(),"11111111222233334444555555555555",true));
         QVERIFY(edited.open(QIODevice::ReadOnly));QCOMPARE(edited.readAll(),QByteArray("user-owned edited mod"));

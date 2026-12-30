@@ -39,10 +39,12 @@
 
 #include <DesktopServices.h>
 #include <QMessageBox>
+#include <QSignalBlocker>
 #include "BackgroundSettingsWidget.h"
 #include "FontSelection.h"
 #include "ui/dialogs/ThemeEditorDialog.h"
 #include "ui/dialogs/BackgroundEditorDialog.h"
+#include "ui/dialogs/CatEditorDialog.h"
 #include "ui/instanceview/InstanceView.h"
 #include "ui/MainWindow.h"
 #include "BuildConfig.h"
@@ -98,6 +100,11 @@ AppearanceWidget::AppearanceWidget(bool themesOnly, QWidget* parent)
                 connect(m_background, &BackgroundSettingsWidget::configurationChanged, view,
                         [view](const WallpaperConfig& config) { (void)view->previewWallpaper(config); });
                 connect(m_background, &QObject::destroyed, view, &InstanceView::endWallpaperPreview);
+                // Cancel restores the committed cat. After OK the same settings
+                // already contain the newly accepted placement.
+                connect(this, &QObject::destroyed, view, [view] {
+                    view->setPaintCat(APPLICATION->settings()->get("TheCat").toBool());
+                });
             }
         }
     }
@@ -111,11 +118,25 @@ AppearanceWidget::AppearanceWidget(bool themesOnly, QWidget* parent)
     } else {
         loadSettings();
         loadThemeSettings();
+        m_ui->editCatPlacement->setEnabled(APPLICATION->mainWindow() != nullptr);
+        connect(m_ui->editCatPlacement, &QPushButton::clicked, this, &AppearanceWidget::openCatEditor);
+        connect(m_ui->enableCatCheckBox, &QCheckBox::toggled, this, &AppearanceWidget::previewCat);
+        connect(m_ui->showCatCheckBox, &QCheckBox::toggled, this, &AppearanceWidget::previewCat);
+        connect(m_ui->catPackComboBox, &QComboBox::currentIndexChanged, this, &AppearanceWidget::previewCat);
+        connect(m_ui->catOpacitySlider, &QSlider::valueChanged, this, [this](int value) {
+            m_catPlacement.opacity = value;
+            previewCat();
+        });
+        connect(m_ui->catFitComboBox, &QComboBox::currentIndexChanged, this, [this] {
+            const bool wasDefault = m_catPlacement.position == m_catPlacement.defaultPosition();
+            m_catPlacement.fit = m_ui->catFitComboBox->currentData().toString();
+            if (wasDefault) m_catPlacement.position = m_catPlacement.defaultPosition();
+            previewCat();
+        });
     }
 
     connect(m_ui->iconsComboBox, &QComboBox::currentIndexChanged, this, &AppearanceWidget::applyIconTheme);
     connect(m_ui->widgetStyleComboBox, &QComboBox::currentIndexChanged, this, &AppearanceWidget::applyWidgetTheme);
-    connect(m_ui->catPackComboBox, &QComboBox::currentIndexChanged, this, &AppearanceWidget::applyCatTheme);
 
     connect(m_ui->iconsFolder, &QPushButton::clicked, this,
             [] { DesktopServices::openPath(APPLICATION->themeManager()->getIconThemesFolder().path()); });
@@ -148,8 +169,12 @@ bool AppearanceWidget::applySettings()
     settings->set("EnableCat", catEnabled);
     settings->set("TheCat", catEnabled && m_ui->showCatCheckBox->isChecked());
     settings->set("BackgroundAnimations", m_ui->animationsCheckBox->isChecked());
-    settings->set("CatOpacity", m_ui->catOpacitySlider->value());
-    settings->set("CatFit", m_ui->catFitComboBox->currentData().toString());
+    m_catPlacement.write(settings);
+    const auto pack = m_ui->catPackComboBox->currentData().toString();
+    if (!pack.isEmpty() && pack != settings->get("BackgroundCat").toString()) {
+        settings->set("BackgroundCat", pack);
+        emit APPLICATION->currentCatChanged(m_ui->catPackComboBox->currentIndex());
+    }
     applySnow(m_ui->snowCheckBox->isChecked());
     return true;
 }
@@ -174,10 +199,9 @@ void AppearanceWidget::loadSettings()
     m_ui->showCatCheckBox->setChecked(settings->get("TheCat").toBool());
     m_ui->showCatCheckBox->setEnabled(m_ui->enableCatCheckBox->isChecked());
     m_ui->animationsCheckBox->setChecked(settings->get("BackgroundAnimations").toBool());
-    m_ui->catOpacitySlider->setValue(settings->get("CatOpacity").toInt());
-
-    auto catFit = settings->get("CatFit").toString();
-    m_ui->catFitComboBox->setCurrentIndex(qMax(0, m_ui->catFitComboBox->findData(catFit == "strech" ? "stretch" : catFit)));
+    m_catPlacement = CatPlacement::read(settings);
+    m_ui->catOpacitySlider->setValue(m_catPlacement.opacity);
+    m_ui->catFitComboBox->setCurrentIndex(m_ui->catFitComboBox->findData(m_catPlacement.fit));
 }
 
 void AppearanceWidget::retranslateUi()
@@ -264,16 +288,48 @@ void AppearanceWidget::openBackgroundEditor()
     editor->showAlongside(main, qobject_cast<QDialog*>(window()));
 }
 
-void AppearanceWidget::applyCatTheme(int index)
+void AppearanceWidget::previewCat()
 {
-    auto settings = APPLICATION->settings();
-    auto originalCat = settings->get("BackgroundCat").toString();
-    auto newCat = m_ui->catPackComboBox->itemData(index).toString();
-    if (originalCat != newCat) {
-        settings->set("BackgroundCat", newCat);
-    }
+    auto* main = APPLICATION->mainWindow();
+    auto* view = main ? main->findChild<InstanceView*>() : nullptr;
+    if (!view) return;
+    const bool visible = m_ui->enableCatCheckBox->isChecked() && m_ui->showCatCheckBox->isChecked();
+    const auto path = m_ui->catPackComboBox->currentData(Qt::UserRole + 1).toString();
+    view->displayCat(visible ? path : QString(), m_catPlacement);
+}
 
-    APPLICATION->currentCatChanged(index);
+void AppearanceWidget::openCatEditor()
+{
+    auto* main = APPLICATION->mainWindow();
+    auto* view = main ? main->findChild<InstanceView*>() : nullptr;
+    if (!view) return;
+    const auto path = m_ui->catPackComboBox->currentData(Qt::UserRole + 1).toString();
+    auto initial = m_catPlacement;
+    const bool visible = m_ui->enableCatCheckBox->isChecked() && m_ui->showCatCheckBox->isChecked() && initial.opacity > 0;
+    if (initial.opacity == 0) initial.opacity = 100;
+    const auto frame = view->displayCat(path, initial);
+    if (frame.isEmpty()) {
+        previewCat();
+        QMessageBox::warning(this, tr("Cat"), tr("Cannot open this cat image. Choose a different cat pack."));
+        return;
+    }
+    auto* editor = new CatEditorDialog(initial, frame, view->viewport(), visible, main);
+    editor->setAttribute(Qt::WA_DeleteOnClose);
+    connect(editor, &CatEditorDialog::placementChanged, view, [view, path](const CatPlacement& placement) {
+        view->displayCat(path, placement);
+    });
+    connect(editor, &QDialog::finished, this, [this, editor](int result) {
+        if (result == QDialog::Accepted) {
+            m_catPlacement = editor->placement();
+            const QSignalBlocker enabled(m_ui->enableCatCheckBox), shown(m_ui->showCatCheckBox), opacity(m_ui->catOpacitySlider);
+            m_ui->enableCatCheckBox->setChecked(true);
+            m_ui->showCatCheckBox->setEnabled(true);
+            m_ui->showCatCheckBox->setChecked(true);
+            m_ui->catOpacitySlider->setValue(m_catPlacement.opacity);
+        }
+        previewCat();
+    });
+    editor->showAlongside(main, qobject_cast<QDialog*>(window()));
 }
 
 void AppearanceWidget::applySnow(bool visible)
@@ -289,6 +345,7 @@ void AppearanceWidget::applySnow(bool visible)
 
 void AppearanceWidget::loadThemeSettings()
 {
+    const auto currentCat = m_ui->catPackComboBox->currentData().toString();
     APPLICATION->themeManager()->refresh();
 
     m_ui->iconsComboBox->blockSignals(true);
@@ -329,15 +386,16 @@ void AppearanceWidget::loadThemeSettings()
     }
 
     if (!m_themesOnly) {
-        const QString currentCat = settings->get("BackgroundCat").toString();
+        const QString selectedCat = currentCat.isEmpty() ? settings->get("BackgroundCat").toString() : currentCat;
         const auto cats = APPLICATION->themeManager()->getValidCatPacks();
         for (int i = 0; i < cats.count(); ++i) {
             const CatPack* cat = cats[i];
 
-            QIcon catIcon = QIcon(QString("%1").arg(cat->path()));
-            m_ui->catPackComboBox->addItem(catIcon, cat->name(), cat->id());
+            const auto path = cat->path();
+            m_ui->catPackComboBox->addItem(QIcon(path), cat->name(), cat->id());
+            m_ui->catPackComboBox->setItemData(i, path, Qt::UserRole + 1);
 
-            if (currentCat == cat->id())
+            if (selectedCat == cat->id())
                 m_ui->catPackComboBox->setCurrentIndex(i);
         }
     }

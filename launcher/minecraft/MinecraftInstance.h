@@ -132,7 +132,10 @@ class MinecraftInstance : public BaseInstance {
     QString createLaunchScript(AuthSessionPtr session, MinecraftTarget::Ptr targetToJoin);
     /// get arguments passed to java
     QStringList javaArguments(AuthSessionPtr session);
-    JavaPerformance::MemoryLimits memoryLimits();
+    JavaPerformance::MemoryLimits memoryLimits(bool refresh = false);
+    JavaPerformance::MemoryLimits automaticMemoryLimits(bool is64Bit, QString* profile = nullptr);
+    void raiseLaunchHeap(int maximum);
+    void rememberLaunchHeap();
     QString getLauncher();
     bool shouldApplyOnlineFixes();
 
@@ -171,6 +174,7 @@ class MinecraftInstance : public BaseInstance {
    protected:  // data
     std::unique_ptr<PackProfile> m_components;
     std::optional<JavaPerformance::MemoryLimits> m_automaticMemory;
+    QString m_memoryProfile;
     std::unique_ptr<ScreenshotsWatcher> m_screenshots_watcher;
     std::unique_ptr<ModFolderModel> m_loader_mod_list;
     std::unique_ptr<ModFolderModel> m_core_mod_list;

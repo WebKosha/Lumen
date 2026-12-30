@@ -23,6 +23,8 @@ An **installed Windows copy** offers these steps:
 4. After another explicit confirmation, save settings, close this launcher and
    start the installer for the same program directory. Close Minecraft, instance
    editors and task dialogs first. The updater never kills a process.
+   From 1.1.1, a failed settings write or pending MCP operations also block the
+   handoff. The verified installer can be used after the condition is resolved.
 5. The installer waits up to 30 seconds for the old launcher's PID to exit before
    it proceeds. On timeout it aborts without copying files. Setup remains
    interactive; the user can cancel it. The completion screen offers launching
@@ -34,6 +36,11 @@ directory manually. The installation marker alone does not override an existing
 `portable.txt` / `UserData` profile.
 
 ## Repository and release contract
+
+For the 1.1 series, the additional Git tag `1.1` identifies the 1.1.1 source.
+The update release uses `v1.1.1`: clients compare the numeric GitHub release tag
+with their installed version and treat `1.1` and `v1.1` as equal. The original
+`v1.1` release remains available for rollback.
 
 Only this fixed endpoint is queried, without a token or other credentials:
 

@@ -867,6 +867,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("TheCat", LumenCatPack::defaultVisible());
         m_settings->registerSetting("CatOpacity", 100);
         m_settings->registerSetting("CatFit", "fit");
+        m_settings->registerSetting("CatScale", 100);
+        // -1 keeps the original alignment for a profile without custom placement.
+        m_settings->registerSetting("CatPositionX", -1);
+        m_settings->registerSetting("CatPositionY", -1);
 
         m_settings->registerSetting("CopyIngameScreenshots", false);
 
@@ -1619,7 +1623,10 @@ bool Application::supportsInstalledUpdates() const
 void Application::installLauncherUpdate(QWidget* parent)
 {
     if (!supportsInstalledUpdates() || !m_updates || m_updates->state() != LumenUpdates::Client::State::Ready) return;
-    if (m_runningInstances != 0 || (m_accounts && m_accounts->isActive())) {
+    const auto busy = [this] {
+        return m_runningInstances != 0 || (m_accounts && m_accounts->isActive()) || (m_mcp && m_mcp->service()->busy());
+    };
+    if (busy()) {
         QMessageBox::information(parent, tr("Lumen update"), tr("Close Minecraft and wait for active tasks before installing an update."));
         return;
     }
@@ -1640,8 +1647,19 @@ void Application::installLauncherUpdate(QWidget* parent)
         static_cast<QDialog*>(dialog)->accept();
         if (dialog->isVisible()) return;
     }
-    QTimer::singleShot(0, this, [this] {
-        if (m_runningInstances != 0 || !supportsInstalledUpdates()) return;
+    QTimer::singleShot(0, this, [this, busy] {
+        if (!supportsInstalledUpdates() || !m_updates || m_updates->state() != LumenUpdates::Client::State::Ready) return;
+        if (busy()) {
+            QMessageBox::information(m_mainWindow, tr("Lumen update"), tr("Close Minecraft and wait for active tasks before installing an update."));
+            return;
+        }
+        // The settings dialog holds a deferred save until it closes. Keep this
+        // process alive if that write failed, so the user can recover and retry.
+        const auto* ini = qobject_cast<INISettingsObject*>(m_settings.get());
+        if (ini && ini->hasPendingSave()) {
+            QMessageBox::warning(m_mainWindow, tr("Lumen update"), tr("Could not save settings. The update has not started. Check free disk space and write permissions."));
+            return;
+        }
         const auto installer = m_updates->verifiedInstaller();
         if (!installer) {
             QMessageBox::warning(m_mainWindow, tr("Lumen update"), installer.error());

@@ -583,17 +583,23 @@ void InstanceView::onCurrentSnowChanged(bool visible)
  */
 void InstanceView::setPaintCat(bool visible)
 {
-    if (m_cat) {
-        disconnect(m_cat, &CatPainter::updateFrame, this, nullptr);
+    displayCat(visible ? APPLICATION->themeManager()->getCatPack() : QString(), CatPlacement::read(APPLICATION->settings()));
+}
+
+QSize InstanceView::displayCat(const QString& path, const CatPlacement& placement)
+{
+    m_catPlacement = placement;
+    if (m_cat && m_cat->path() != path) {
         delete m_cat;
         m_cat = nullptr;
     }
-    if (visible) {
-        m_cat = new CatPainter(APPLICATION->themeManager()->getCatPack(), this);
+    if (!path.isEmpty() && !m_cat) {
+        m_cat = new CatPainter(path, this);
         connect(m_cat, &CatPainter::updateFrame, this, [this] { viewport()->update(); });
         syncAnimationState();
     }
     viewport()->update();
+    return m_cat ? m_cat->frameSize() : QSize();
 }
 
 void InstanceView::syncAnimationState()
@@ -643,7 +649,7 @@ void InstanceView::paintEvent(QPaintEvent* event)
     m_wallpaper.paint(&painter, viewport()->rect(), palette());
 
     if (m_cat) {
-        m_cat->paint(&painter, this->viewport()->rect());
+        m_cat->paint(&painter, viewport()->rect(), m_catPlacement);
     }
 
     if (m_snowVisible) {

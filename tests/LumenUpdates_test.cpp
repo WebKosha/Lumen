@@ -17,6 +17,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include "settings/INISettingsObject.h"
+#include "minecraft/auth/AccountList.h"
 #include "translations/CatalogTranslator.h"
 #include "translations/LumenTranslator.h"
 #include "ui/pages/global/UpdatesPage.h"
@@ -155,6 +156,67 @@ private slots:
         QVERIFY(!LumenUpdates::parseRelease(json(object), "1.0.5"));
         object = release("v1.0.6", false); assets = object["assets"].toArray(); assets.removeAt(1); object["assets"] = assets;
         QVERIFY(!LumenUpdates::parseRelease(json(object), "1.0.5"));
+    }
+    void failedSettingsWriteBlocksTheInstallerUntilSaved()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        INISettingsObject settings(dir.filePath("lumen.cfg"));
+        settings.registerSetting("AutomaticMemory", true);
+        QVERIFY(!settings.hasPendingSave());
+        settings.setFilePath(dir.path());  // A directory cannot be replaced with an INI file.
+        {
+            SettingsObject::Lock lock(&settings);
+            settings.set("AutomaticMemory", false);
+            QVERIFY(settings.hasPendingSave());
+        }
+        QVERIFY(settings.hasPendingSave());
+        settings.setFilePath(dir.filePath("lumen.cfg"));
+        { SettingsObject::Lock retry(&settings); }
+        QVERIFY(!settings.hasPendingSave());
+        INISettingsObject reloaded(dir.filePath("lumen.cfg"));
+        reloaded.registerSetting("AutomaticMemory", true);
+        QVERIFY(!reloaded.get("AutomaticMemory").toBool());
+    }
+    void neverDeleteAnUnexpectedAccountsFolder()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("accounts.json");
+        QVERIFY(dir.isValid() && QDir().mkdir(path));
+        QFile canary(QDir(path).filePath("preserve-me.txt"));
+        QVERIFY(canary.open(QIODevice::WriteOnly));
+        canary.write("preserve");
+        canary.close();
+        AccountList accounts;
+        accounts.setListFilePath(path);
+        QVERIFY(!accounts.saveList());
+        QVERIFY(canary.open(QIODevice::ReadOnly));
+        QCOMPARE(canary.readAll(), QByteArray("preserve"));
+    }
+    void installedMinorReleaseCanDownloadPatchAndOnlyInstallAfterConfirmation()
+    {
+        FakeNetwork network;
+        network.responses.enqueue({ json(release("v1.1.1")) });
+        network.responses.enqueue({ payload });
+        LumenUpdates::Client client(&network, "1.1");
+        QTemporaryDir dir;
+        INISettingsObject settings(dir.filePath("lumen.cfg"));
+        settings.registerSetting("LumenCheckUpdates", true);
+        UpdatesPage page(&settings, &client, true);
+        QSignalSpy requested(&page, &UpdatesPage::installRequested);
+        auto* download = page.findChild<QPushButton*>("lumenDownloadUpdate");
+        auto* install = page.findChild<QPushButton*>("lumenInstallUpdate");
+        QVERIFY(download && install && download->isHidden() && install->isHidden());
+        page.findChild<QPushButton*>("lumenCheckUpdates")->click();
+        QTRY_VERIFY(!download->isHidden() && download->isEnabled());
+        QVERIFY(install->isHidden());
+        download->click();
+        QTRY_VERIFY(!install->isHidden());
+        QVERIFY(client.verifiedInstaller());
+        QCOMPARE(network.requests.last().url(), QUrl("https://github.com/WebKosha/Lumen/releases/download/v1.1.1/Lumen-Setup-1.1.1.exe"));
+        QCOMPARE(requested.size(), 0);
+        install->click();
+        QCOMPARE(requested.size(), 1);
     }
     void checksumsAreBoundToTheInstallerFilename()
     {

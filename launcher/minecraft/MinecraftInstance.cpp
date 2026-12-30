@@ -101,6 +101,7 @@
 #include "tools/BaseProfiler.h"
 
 #include <QActionGroup>
+#include <QCryptographicHash>
 #include <QMainWindow>
 #include <QScreen>
 #include <QStandardPaths>
@@ -205,6 +206,8 @@ void MinecraftInstance::loadSpecificSettings()
     m_settings->registerSetting("UseLatestMinecraftVersion", false);
     m_settings->registerSetting("UseLatestMinecraftVersionType", "release");
     m_settings->registerSetting("LocalSkinsEnabled",false);
+    m_settings->registerSetting("PackRecommendedMemory", 0);
+    m_settings->registerSetting("AutomaticHeapHint", QString());
 
     if (auto global_settings = globalSettings()) {
         auto languageOverride = m_settings->registerSetting("OverrideGameLanguage", false);
@@ -620,29 +623,53 @@ QStringList MinecraftInstance::extraArguments(AuthSessionPtr session)
     return list;
 }
 
-JavaPerformance::MemoryLimits MinecraftInstance::memoryLimits()
+JavaPerformance::MemoryLimits MinecraftInstance::automaticMemoryLimits(bool is64Bit, QString* profile)
+{
+    const auto version = m_components->getComponentVersion("net.minecraft");
+    bool valid = false;
+    const int minor = version.section('.', 1, 1).toInt(&valid);
+    const bool modern = !(version.startsWith("1.") && valid && minor < 18);
+    const auto total = HardwareInfo::totalRamMiB();
+    // A successful retry is useful for the same pack on this machine. Invalidate
+    // it when changing Minecraft, the active JAR list or physical memory.
+    auto mods = QDir(modsRoot()).entryList({ "*.jar" }, QDir::Files, QDir::Name);
+    mods.removeAll("lumen-local-skins.jar");
+    const auto identity = version + '\n' + QString::number(total) + '\n' + mods.join('\n');
+    const auto key = QString::fromLatin1(QCryptographicHash::hash(identity.toUtf8(), QCryptographicHash::Sha256).toHex()) + ':';
+    if (profile) *profile = key;
+    const auto hint = settings()->get("AutomaticHeapHint").toString();
+    const int learned = hint.startsWith(key) ? hint.mid(key.size()).toInt() : 0;
+    const int pack = settings()->get("PackRecommendedMemory").toInt();
+    return JavaPerformance::recommendMemory(total, HardwareInfo::availableRamMiB(), mods.size(), modern, is64Bit, std::max(pack, learned));
+}
+
+JavaPerformance::MemoryLimits MinecraftInstance::memoryLimits(bool refresh)
 {
     if (!settings()->get("AutomaticMemory").toBool()) {
         const int minimum = settings()->get("MinMemAlloc").toInt();
         const int maximum = settings()->get("MaxMemAlloc").toInt();
         return { .minimum = std::min(minimum, maximum), .maximum = std::max(minimum, maximum), .recommended = std::max(minimum, maximum) };
     }
-    if (!m_automaticMemory) {
-        const auto version = m_components->getComponentVersion("net.minecraft");
-        const auto numbers = version.split('.');
-        bool oldMinor = false;
-        const int minor = numbers.size() > 1 ? numbers[1].toInt(&oldMinor) : 0;
-        const bool modern = !(version.startsWith("1.") && oldMinor && minor < 18);
-        // Names only: no repeated JAR decompression or metadata scan on launch.
-        const int mods = QDir(modsRoot()).entryList({ "*.jar" }, QDir::Files).size();
-        m_automaticMemory = JavaPerformance::recommendMemory(HardwareInfo::totalRamMiB(), HardwareInfo::availableRamMiB(), mods, modern, true);
-    }
+    if (refresh || !m_automaticMemory)
+        m_automaticMemory = automaticMemoryLimits(true, &m_memoryProfile);
     auto result = *m_automaticMemory;
     if (settings()->get("JavaArchitecture").toString() == "32") {
         result.maximum = std::min(result.maximum, 1536);
         result.minimum = std::min(result.minimum, result.maximum);
     }
     return result;
+}
+
+void MinecraftInstance::raiseLaunchHeap(int maximum)
+{
+    if (m_automaticMemory && maximum > m_automaticMemory->maximum)
+        m_automaticMemory->maximum = maximum;
+}
+
+void MinecraftInstance::rememberLaunchHeap()
+{
+    if (m_automaticMemory && !m_memoryProfile.isEmpty() && settings()->get("AutomaticMemory").toBool())
+        settings()->set("AutomaticHeapHint", m_memoryProfile + QString::number(m_automaticMemory->maximum));
 }
 
 QStringList MinecraftInstance::javaArguments(AuthSessionPtr session)
@@ -685,16 +712,7 @@ QStringList MinecraftInstance::javaArguments(AuthSessionPtr session)
     }
 #endif
 
-    const auto memory = memoryLimits();
-    int min = memory.minimum;
-    int max = memory.maximum;
-    if (min < max) {
-        args << QString("-Xms%1m").arg(min);
-        args << QString("-Xmx%1m").arg(max);
-    } else {
-        args << QString("-Xms%1m").arg(max);
-        args << QString("-Xmx%1m").arg(min);
-    }
+    args.append(memoryLimits().arguments());
 
     // No PermGen in newer java.
     JavaVersion javaVersion = getJavaVersion();
@@ -1221,6 +1239,7 @@ QList<LaunchStep::Ptr> MinecraftInstance::createUpdateTask()
 LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, MinecraftTarget::Ptr targetToJoin)
 {
     m_automaticMemory.reset();
+    m_memoryProfile.clear();
     updateRuntimeContext();
     auto process = LaunchTask::create(this);
     auto pptr = process.get();

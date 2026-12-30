@@ -38,6 +38,7 @@ class INISettingsObject : public SettingsObject {
      */
     virtual QString filePath() const { return m_filePath; }
     bool hasStoredValue(const QString& key) const { return m_ini.contains(key); }
+    bool hasPendingSave() const { return m_suspendSave || m_doSave; }
 
     /*!
      * \brief Sets the path to the INI file and reloads it.

@@ -77,12 +77,13 @@ class LoggedProcess : public QProcess {
    private:
     void changeState(LoggedProcess::State state);
 
-    QStringList reprocess(const QByteArray& data, QStringDecoder& decoder);
+    QStringList reprocess(const QByteArray& data, QStringDecoder& decoder, QString& leftover);
 
    private:
     QStringDecoder m_err_decoder;
     QStringDecoder m_out_decoder;
-    QString m_leftover_line;
+    QString m_stdoutTail;
+    QString m_stderrTail;
     State m_state = NotRunning;
     int m_exit_code = 0;
     bool m_is_aborting = false;

@@ -20,6 +20,54 @@ import uuid
 import zipfile
 
 SOURCE = Path(__file__).resolve().parents[2]
+VERSION = '1.1.1'
+
+
+# Minecraft version.json pack_version (client resources, server data). The
+# release values are recorded in https://github.com/misode/mcmeta/tree/summary/versions
+# Pin the supported releases: never silently guess a new game's pack schema.
+PACK_FORMATS = {
+    '1.12.2': (3, 3),
+    '1.16': (5, 5), '1.16.1': (5, 5),
+    '1.16.2': (6, 6), '1.16.3': (6, 6), '1.16.4': (6, 6), '1.16.5': (6, 6),
+    '1.17': (7, 7), '1.17.1': (7, 7),
+    '1.18': (8, 8), '1.18.1': (8, 8), '1.18.2': (8, 9),
+    '1.19': (9, 10), '1.19.1': (9, 10), '1.19.2': (9, 10),
+    '1.19.3': (12, 10), '1.19.4': (13, 12),
+    '1.20': (15, 15), '1.20.1': (15, 15), '1.20.2': (18, 18),
+    '1.20.3': (22, 26), '1.20.4': (22, 26), '1.20.5': (32, 41), '1.20.6': (32, 41),
+    '1.21': (34, 48), '1.21.1': (34, 48), '1.21.2': (42, 57), '1.21.3': (42, 57),
+    '1.21.4': (46, 61), '1.21.5': (55, 71), '1.21.6': (63, 80),
+    '1.21.7': (64, 81), '1.21.8': (64, 81),
+    '1.21.9': ((69, 0), (88, 0)), '1.21.10': ((69, 0), (88, 0)), '1.21.11': ((75, 0), (94, 1)),
+    '26.1': ((84, 0), (101, 1)), '26.1.1': ((84, 0), (101, 1)), '26.1.2': ((84, 0), (101, 1)),
+    '26.2': ((88, 0), (107, 1)), '26.3': ((97, 1), (121, 0)),
+    '26.4': ((104, 0), (129, 0)), '26.4.1': ((104, 0), (129, 0)),
+}
+
+
+def forge_pack_metadata(version):
+    # Forge discovers even a code-only mod as both a resource pack and a data
+    # pack. Both readers must accept the same root file, including in a world.
+    resource, data = PACK_FORMATS[version]
+    pack = {'description': 'Lumen local skins'}
+    if isinstance(resource, tuple):  # 1.21.9+ uses major/minor bounds
+        # 1.21.9–11: resource formats 69/75 are new for resources but legacy
+        # for data (<82). A range starting there would both require and forbid
+        # supported_formats. Follow Forge's own code-only mod descriptor on
+        # these versions: the hidden client resources use the loader's wrapper
+        # pack, while the data pack is registered under the mod's own name.
+        minimum = data if resource[0] < 82 else resource
+        pack.update(min_format=minimum, max_format=data)
+    else:
+        pack['pack_format'] = resource
+        if resource != data:
+            if tuple(map(int, version.split('.'))) >= (1, 20, 2):
+                pack['supported_formats'] = sorted((resource, data))
+            else:
+                pack['forge:resource_pack_format'] = resource
+                pack['forge:data_pack_format'] = data
+    return json.dumps({'pack': pack}, separators=(',', ':')).encode('utf-8')
 
 
 def digest(data):
@@ -53,7 +101,7 @@ def fetch(url, cache):
     path = cache / (digest(url.encode()) + '.cache')
     if path.is_file():
         return path.read_bytes()
-    request = urllib.request.Request(url, headers={'User-Agent': 'Lumen/1.1 (skin adapter build)'})
+    request = urllib.request.Request(url, headers={'User-Agent': f'Lumen/{VERSION} (skin adapter build)'})
     with urllib.request.urlopen(request, timeout=40) as response:
         data = response.read(24 * 1024 * 1024 + 1)
     if len(data) > 24 * 1024 * 1024:
@@ -285,6 +333,8 @@ def main():
                             for name in core.namelist():
                                 if name!='META-INF/MANIFEST.MF':mod.writestr(name,core.read(name))
                         mod.writestr('lumen-adapter.properties',data)
+                        if loader in ('forge', 'neoforge'):
+                            mod.writestr('pack.mcmeta', forge_pack_metadata(version))
                         for file in (legacy_classes if mode=='coremod' else folder).rglob('*.class'):
                             root=legacy_classes if mode=='coremod' else folder
                             mod.writestr(file.relative_to(root).as_posix(),relocate(file.read_bytes()))
@@ -292,7 +342,7 @@ def main():
                             mod.writestr('lumen-skins.mixins.json',json.dumps({'required':False,'minVersion':'0.8','package':'dev.lumen.skins.mixin',
                                 'compatibilityLevel':'JAVA_8','client':['SkinMixin'],'injectors':{'defaultRequire':0}}))
                         if loader in ('fabric','legacy-fabric'):
-                            mod.writestr('fabric.mod.json',json.dumps({'schemaVersion':1,'id':'lumen_local_skins','version':'1.1',
+                            mod.writestr('fabric.mod.json',json.dumps({'schemaVersion':1,'id':'lumen_local_skins','version':VERSION,
                                 'name':'Lumen local skins','description':'Fallback local PNG skins and optional private-LAN exchange.',
                                 'environment':'client','license':'GPL-3.0-only','entrypoints':{'client':['dev.lumen.skins.adapter.Entry']},
                                 'mixins':['lumen-skins.mixins.json'],'depends':{'fabricloader':'>=0.14.0','minecraft':version}}))
@@ -302,7 +352,7 @@ loaderVersion="[1,)"
 license="GPL-3.0-only"
 [[mods]]
 modId="lumen_local_skins"
-version="1.1"
+version="{VERSION}"
 displayName="Lumen local skins"
 description="Fallback local PNG skins and optional private-LAN exchange."
 [[mixins]]
@@ -314,7 +364,7 @@ config="lumen-skins.mixins.json"
                                 'kind':'launcher-bootstrap' if mode=='bootstrap' else 'loader-mod','status':'experimental','evidence':proof,
                                 **({'jar':mod_file,'jarSha256':digest(payload[mod_file])} if mod_file else {})})
             print(f'{version}: '+', '.join(job[0] for job in jobs),flush=True)
-    catalog={'schema':1,'version':'1.1','engine':{'path':'engine/lumen-skins.jar','sha256':digest(engine_bytes)},
+    catalog={'schema':1,'version':VERSION,'engine':{'path':'engine/lumen-skins.jar','sha256':digest(engine_bytes)},
              'entries':sorted(entries,key=lambda e:(e['loader'],tuple(map(int,e['minecraft'].split('.'))))), 'omissions':omissions}
     args.output.parent.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(args.output,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as archive:

@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import psutil
+import win32con
 import win32gui
 import win32ui
 from PIL import Image
@@ -100,7 +101,7 @@ def select_language(process, language, screenshot):
     result = capture(selector, screenshot, check_amoled=False)
     result["choices"] = names
     result["selected"] = combo.selected_text()
-    button(selector, ("OK", "ОК")).click()
+    press(selector, ("OK", "ОК"))
     return result
 
 
@@ -112,6 +113,20 @@ def button(window, prefixes):
                 return control
     raise RuntimeError(f"No enabled button {prefixes}: " + repr(
         [(c.class_name(), c.window_text()) for c in window.descendants() if c.is_visible()]))
+
+
+def press(window, captions):
+    # Win32 wrapper.click() sends a simulated mouse press at (0, 0), which
+    # can miss a rounded Inno button or race the dismissal of a modal dialog.
+    # Post one command to the exact enabled button; never repeat an action
+    # while the wizard is advancing to the page with the Install button.
+    def ready():
+        if not window.is_enabled():
+            raise RuntimeError('Waiting for modal dialog to close')
+        return button(window, captions)
+
+    control = wait_until_passes(10, 0.2, ready)
+    win32gui.PostMessage(control.handle, win32con.BM_CLICK, 0, 0)
 
 
 def capture(window, path, check_amoled=True):
@@ -174,7 +189,7 @@ def run_language(setup, output, language):
         assert_text(wizard, captions["welcome"])
         button(wizard, (captions["cancel"],))
         report["screens"].append(capture(wizard, output / f"{language}-welcome.png"))
-        button(wizard, (captions["next"],)).click()
+        press(wizard, (captions["next"],))
         wait_until_passes(10, 0.2, lambda: assert_text(wizard, captions["directory"], captions["data"]))
         button(wizard, (captions["back"],))
         report["screens"].append(capture(wizard, output / f"{language}-directory.png"))
@@ -190,25 +205,26 @@ def run_language(setup, output, language):
         if len(edits) != 1:
             raise AssertionError("Expected one destination edit")
         edits[0].set_edit_text(str(unsafe))
-        button(wizard, (captions["next"],)).click()
+        press(wizard, (captions["next"],))
         existing = wait_until_passes(10, 0.2, lambda: dialog_with_text(process, captions["existingPrompt"]))
-        button(existing, (captions["yes"],)).click()
+        press(existing, (captions["yes"],))
         error = wait_until_passes(10, 0.2, lambda: dialog_with_text(process, captions["unsafe"]))
         report["unsafeDestination"] = capture(error, output / f"{language}-unsafe.png", check_amoled=False)
-        button(error, ("OK", "ОК")).click()
+        press(error, ("OK", "ОК"))
+        wait_until_passes(10, 0.2, lambda: button(wizard, (captions["next"],)))
         if list(unsafe.iterdir()) != [canary] or canary.read_bytes() != b"preserve this test file\n":
             raise AssertionError("Unsafe destination check changed an unowned file")
         edits[0].set_edit_text(str(destination))
-        button(wizard, (captions["next"],)).click()
+        press(wizard, (captions["next"],))
         wait_until_passes(10, 0.2, lambda: assert_text(wizard, captions["shortcuts"]))
         report["screens"].append(capture(wizard, output / f"{language}-shortcuts.png"))
         button(wizard, (captions["install"],))
         # Cancel from the last pre-install page. Standard BM_CLICK targets only
         # the known setup window, so a user's current keyboard focus is irrelevant.
-        button(wizard, (captions["cancel"],)).click()
+        press(wizard, (captions["cancel"],))
         confirmation = wait_until_passes(10, 0.2, lambda: dialog_with_text(process, captions["cancelPrompt"]))
         report["cancelConfirmation"] = capture(confirmation, output / f"{language}-cancel.png", check_amoled=False)
-        button(confirmation, (captions["yes"],)).click()
+        press(confirmation, (captions["yes"],))
         process.wait(timeout=20)
         if destination.exists():
             raise AssertionError("Cancelling the UI created the selected install directory")

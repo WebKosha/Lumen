@@ -25,6 +25,7 @@ class ToolService final : public QObject {
     QJsonArray tools() const;
     void call(const QString& name,const QJsonObject& arguments,Context context,Reply reply);
     void cancelAll();
+    bool busy() const { return m_busy || m_jobExecuting || !m_pending.isEmpty(); }
     std::function<QString()> curseForgeKey;
     std::function<void()> settingsChanged;
    signals:

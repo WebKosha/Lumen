@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "LumenTheme.h"
+#include "AdaptiveTheme.h"
 
 #include <QFile>
 #include <QJsonDocument>
@@ -178,6 +179,8 @@ QGroupBox { border: 1px solid $border; border-radius: $radiuspx; margin-top: 16p
 QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; color: $muted; }
 QTabWidget::pane { border: none; }
 QAbstractItemView#settingsPageList, QAbstractItemView#languageView { border: none; border-radius: 0; background: $window; }
+QAbstractItemView#settingsPageList { selection-color: $sidebarInk; }
+QAbstractItemView#settingsPageList::item:selected { color: $sidebarInk; }
 QTabBar::tab { background: $window; padding: $spacingpx 12px; border-bottom: 2px solid transparent; }
 QTabBar::tab:selected { background: $panel; border-bottom-color: $accent; }
 QProgressBar { border: 1px solid $border; border-radius: $radiuspx; background: $base; text-align: center; min-height: 16px; }
@@ -190,6 +193,9 @@ QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 QToolTip { background: $panel; color: $text; border: 1px solid $border; padding: 5px; }
 )QSS");
+    // PageModel uses the same foreground for QIcon::Selected. Keep the theme's
+    // own accentText everywhere else, including buttons and editable text.
+    qss.replace("$sidebarInk", AdaptiveTheme::materialForeground(colors.value("accent")).name());
     // Longest tokens first: $accent must not partially replace $accentText.
     auto keys = colorKeys();
     std::sort(keys.begin(), keys.end(), [](const QString& a, const QString& b) { return a.size() > b.size(); });

@@ -122,16 +122,12 @@ JavaSettingsWidget::JavaSettingsWidget(MinecraftInstance* instance, QWidget* par
     connect(m_ui->optimizedArgsCheckBox, &QCheckBox::toggled, this, &JavaSettingsWidget::updateLauncherArgs);
     connect(m_ui->automaticPresetRadioButton, &QRadioButton::toggled, this, &JavaSettingsWidget::updateLauncherArgs);
     connect(m_ui->shenandoahPresetRadioButton, &QRadioButton::toggled, this, &JavaSettingsWidget::updateLauncherArgs);
-    connect(m_ui->automaticMemoryCheckBox, &QCheckBox::toggled, this, [this](bool automatic) {
-        m_ui->minMemSpinBox->setEnabled(!automatic);
-        m_ui->maxMemSpinBox->setEnabled(!automatic);
-    });
+    connect(m_ui->automaticMemoryCheckBox, &QCheckBox::toggled, this, &JavaSettingsWidget::updateMemoryMode);
     connect(m_ui->noPresetRadioButton, &QRadioButton::toggled, this, &JavaSettingsWidget::updateLauncherArgs);
     connect(m_ui->g1gcPresetRadioButton, &QRadioButton::toggled, this, &JavaSettingsWidget::updateLauncherArgs);
     connect(m_ui->zgcPresetRadioButton, &QRadioButton::toggled, this, &JavaSettingsWidget::updateLauncherArgs);
 
     loadSettings();
-    updateThresholds();
     updateLauncherArgs();
 }
 
@@ -144,6 +140,7 @@ void JavaSettingsWidget::changeEvent(QEvent* event)
 {
     if (event->type() == QEvent::LanguageChange) {
         m_ui->retranslateUi(this);
+        updateMemoryMode();
         for (auto* button : findChildren<QPushButton*>("pinnedJavaBrowse"))
             button->setText(tr("Browse"));
         for (auto* button : findChildren<QPushButton*>("pinnedJavaDetect"))
@@ -250,10 +247,9 @@ void JavaSettingsWidget::loadSettings()
     }
     m_ui->permGenSpinBox->setValue(settings->get("PermGen").toInt());
     m_ui->lowMemWarningCheckBox->setChecked(settings->get("LowMemWarning").toBool());
-    const bool automaticMemory = settings->get("AutomaticMemory").toBool();
-    m_ui->automaticMemoryCheckBox->setChecked(automaticMemory);
-    m_ui->minMemSpinBox->setEnabled(!automaticMemory);
-    m_ui->maxMemSpinBox->setEnabled(!automaticMemory);
+    m_is64Bit = settings->get("JavaArchitecture").toString() != "32";
+    m_ui->automaticMemoryCheckBox->setChecked(settings->get("AutomaticMemory").toBool());
+    updateMemoryMode();
 
     // Java arguments
     m_ui->javaArgumentsGroupBox->setChecked(m_instance == nullptr || settings->get("OverrideJavaArgs").toBool());
@@ -328,14 +324,10 @@ void JavaSettingsWidget::saveSettings()
 
     if (memory) {
         settings->set("AutomaticMemory", m_ui->automaticMemoryCheckBox->isChecked());
-        int min = m_ui->minMemSpinBox->value();
-        int max = m_ui->maxMemSpinBox->value();
-        if (min < max) {
-            settings->set("MinMemAlloc", min);
-            settings->set("MaxMemAlloc", max);
-        } else {
-            settings->set("MinMemAlloc", max);
-            settings->set("MaxMemAlloc", min);
+        if (!m_ui->automaticMemoryCheckBox->isChecked()) {
+            const auto limits = previewMemory();
+            settings->set("MinMemAlloc", limits.minimum);
+            settings->set("MaxMemAlloc", limits.maximum);
         }
         settings->set("PermGen", m_ui->permGenSpinBox->value());
         settings->set("LowMemWarning", m_ui->lowMemWarningCheckBox->isChecked());
@@ -443,8 +435,9 @@ void JavaSettingsWidget::onJavaTest()
         jvmArgs = APPLICATION->settings()->get("JvmArgs").toString();
     }
 
-    m_checker.reset(new JavaCommon::TestCheck(this, m_ui->javaPathTextBox->text(), jvmArgs, m_ui->minMemSpinBox->value(),
-                                              m_ui->maxMemSpinBox->value(), m_ui->permGenSpinBox->value()));
+    const auto limits = previewMemory();
+    m_checker.reset(new JavaCommon::TestCheck(this, m_ui->javaPathTextBox->text(), jvmArgs, limits.minimum,
+                                              limits.maximum, m_ui->permGenSpinBox->value()));
     connect(m_checker.get(), &JavaCommon::TestCheck::finished, this, [this] { m_checker.reset(); });
     m_checker->run();
 }
@@ -464,7 +457,7 @@ void JavaSettingsWidget::onJavaAutodetect()
         JavaInstallPtr java = std::dynamic_pointer_cast<JavaInstall>(versionDialog.selectedVersion());
         m_ui->javaPathTextBox->setText(java->path);
 
-        if (!java->is_64bit && m_ui->maxMemSpinBox->value() > 2048) {
+        if (!java->is_64bit && !m_ui->automaticMemoryCheckBox->isChecked() && m_ui->maxMemSpinBox->value() > 2048) {
             CustomMessageBox::selectable(this, tr("Confirm Selection"),
                                          tr("You selected a 32-bit version of Java.\n"
                                             "This installation does not support more than 2048MiB of RAM.\n"
@@ -474,8 +467,40 @@ void JavaSettingsWidget::onJavaAutodetect()
         }
     }
 }
+JavaPerformance::MemoryLimits JavaSettingsWidget::previewMemory() const
+{
+    if (!m_ui->automaticMemoryCheckBox->isChecked()) {
+        const int a = m_ui->minMemSpinBox->value(), b = m_ui->maxMemSpinBox->value();
+        return { .minimum = std::min(a, b), .maximum = std::max(a, b), .recommended = std::max(a, b) };
+    }
+    if (m_instance) return m_instance->automaticMemoryLimits(m_is64Bit);
+    return JavaPerformance::recommendMemory(HardwareInfo::totalRamMiB(), HardwareInfo::availableRamMiB(), 0, true, m_is64Bit);
+}
+
+void JavaSettingsWidget::updateMemoryMode()
+{
+    const bool automatic = m_ui->automaticMemoryCheckBox->isChecked();
+    // Keep the user's last manual values intact, including while switching back
+    // and forth without saving. Only the preview shows the automatic limits.
+    m_ui->formLayout->setRowVisible(0, !automatic);
+    m_ui->formLayout->setRowVisible(1, !automatic);
+    m_ui->automaticMemorySummary->setVisible(automatic);
+    updateThresholds();
+}
+
 void JavaSettingsWidget::updateThresholds()
 {
+    const auto memory = previewMemory();
+    const auto args = (memory.arguments() + m_performanceArgs).join(' ');
+    m_ui->launcherArgsTextBox->setText(args);
+    m_ui->launcherArgsTextBox->setCursorPosition(0);
+    if (m_ui->automaticMemoryCheckBox->isChecked()) {
+        const auto summary = m_is64Bit ? tr("Initial: %1 MiB. Limit: %2 MiB. Lumen can raise it at startup if needed.")
+                                       : tr("Initial: %1 MiB. Limit: %2 MiB for 32-bit Java.");
+        m_ui->automaticMemorySummary->setText(summary.arg(memory.minimum).arg(memory.maximum));
+        m_ui->labelMaxMemNotice->hide();
+        return;
+    }
     auto sysMiB = HardwareInfo::totalRamMiB();
     unsigned int maxMem = m_ui->maxMemSpinBox->value();
     unsigned int minMem = m_ui->minMemSpinBox->value();
@@ -507,16 +532,18 @@ void JavaSettingsWidget::updateLauncherArgs()
     connect(m_versionChecker.get(), &JavaChecker::checkFinished, this, [this](const JavaChecker::Result& result) {
         const auto warningColour(QStringLiteral("<span style='color:#f5c211'>%1</span>"));
         if (result.validity != JavaChecker::Result::Validity::Valid) {
-            m_ui->launcherArgsTextBox->setText(tr("Cannot determine"));
+            m_performanceArgs.clear();
+            updateThresholds();
             m_ui->argsNoticeLabel->setText(warningColour.arg(tr("Set a valid Java path or launch the game first")));
             m_ui->argsNoticeLabel->show();
             return;
         }
 
+        m_is64Bit = result.is_64bit;
         QString warning;
-        m_ui->launcherArgsTextBox->setText(
-            JavaPerformance::getCompletePerformanceArgs(result.javaVersion, m_ui->optimizedArgsCheckBox->isChecked(), selectedPreset(), &warning)
-                .join(" "));
+        m_performanceArgs = JavaPerformance::getCompletePerformanceArgs(result.javaVersion, m_ui->optimizedArgsCheckBox->isChecked(),
+                                                                        selectedPreset(), &warning);
+        updateThresholds();
         if (!warning.isEmpty()) {
             m_ui->argsNoticeLabel->setText(warningColour.arg(warning));
             m_ui->argsNoticeLabel->show();
