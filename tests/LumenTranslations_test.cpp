@@ -89,6 +89,14 @@ class LumenTranslationsTest : public QObject {
         QCOMPARE(translator.translate("CustomLoginDialog", "Password"), QString::fromUtf8("Пароль"));
         QVERIFY(translator.translate("QObject", "unknown source text").isNull());
     }
+    void skinEditorLabelsAreTranslated()
+    {
+        CatalogTranslator russian("ru"), ukrainian("uk");
+        QCOMPARE(russian.translate("LocalSkinDialog", "Color"), QString::fromUtf8("Цвет"));
+        QCOMPARE(russian.translate("LocalSkinDialog", "View"), QString::fromUtf8("Вид"));
+        QCOMPARE(ukrainian.translate("LocalSkinDialog", "Color"), QString::fromUtf8("Колір"));
+        QCOMPARE(ukrainian.translate("LocalSkinDialog", "View"), QString::fromUtf8("Вигляд"));
+    }
 };
 
 QTEST_MAIN(LumenTranslationsTest)

@@ -146,8 +146,8 @@ QMenu::item, QMenuBar::item { padding: $spacingpx 12px; border-radius: $radiuspx
 QMenu::item:selected, QMenuBar::item:selected { background: $border; }
 QPushButton, QToolButton, QComboBox { background: $panel; border: 1px solid $border; border-radius: $radiuspx; padding: $spacingpx 10px; }
 QToolButton { padding: 5px; }
-QToolButton#lumenTelegramLink { background: transparent; border: none; padding: 5px; }
-QToolButton#lumenTelegramLink:hover { background: $panel; }
+QToolButton#lumenTelegramLink, QToolButton#lumenGithubLink { background: transparent; border: none; padding: 5px; }
+QToolButton#lumenTelegramLink:hover, QToolButton#lumenGithubLink:hover { background: $panel; }
 QToolButton[popupMode="1"], QToolButton[popupMode="MenuButtonPopup"] { padding-right: 27px; }
 QToolButton::menu-button { subcontrol-origin: padding; subcontrol-position: top right; width: 22px; border: none; border-left: 1px solid $border; border-top-right-radius: $radiuspx; border-bottom-right-radius: $radiuspx; }
 QToolButton::menu-button:hover { background: $border; }

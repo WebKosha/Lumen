@@ -225,6 +225,7 @@ void PageContainer::addTelegramLink()
     auto* footer = new QWidget(this);
     auto* row = new QHBoxLayout(footer);
     row->setContentsMargins(8, 0, 0, 6);
+    row->setSpacing(4);
     auto* telegram = new QToolButton(footer);
     telegram->setObjectName("lumenTelegramLink");
     telegram->setIcon(QIcon(":/branding/telegram-white.svg"));
@@ -235,6 +236,16 @@ void PageContainer::addTelegramLink()
     telegram->setAutoRaise(true);
     connect(telegram, &QToolButton::clicked, this, [] { DesktopServices::openUrl(QUrl("https://t.me/Project_Lumen")); });
     row->addWidget(telegram, 0, Qt::AlignLeft);
+    auto* github = new QToolButton(footer);
+    github->setObjectName("lumenGithubLink");
+    github->setIcon(QIcon(":/branding/github-white.svg"));
+    github->setIconSize(QSize(24, 24));
+    github->setMinimumSize(36, 36);
+    github->setToolTip(QStringLiteral("GitHub — WebKosha/Lumen"));
+    github->setAccessibleName(github->toolTip());
+    github->setAutoRaise(true);
+    connect(github, &QToolButton::clicked, this, [] { DesktopServices::openUrl(QUrl("https://github.com/WebKosha/Lumen")); });
+    row->addWidget(github, 0, Qt::AlignLeft);
     row->addStretch();
     m_layout->removeWidget(m_pageList);
     m_layout->addWidget(m_pageList, 0, 0, 2, 1);

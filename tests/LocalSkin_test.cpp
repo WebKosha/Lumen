@@ -9,6 +9,8 @@
 #include <QToolButton>
 #include <QTemporaryDir>
 #include <QScrollBar>
+#include <QScrollArea>
+#include <QLabel>
 #include <QWheelEvent>
 #include "minecraft/skins/LocalSkin.h"
 #include "ui/dialogs/skins/LocalSkinCanvas.h"
@@ -120,6 +122,19 @@ private slots:
         auto* cancel=dialog.findChild<QPushButton*>("localSkinCancel");QVERIFY(cancel);
         QTest::mouseClick(cancel,Qt::LeftButton);
         QVERIFY(!QFileInfo::exists(directory.filePath("skin")));
+    }
+    void controlsRemainReachableInSmallWindow()
+    {
+        QTemporaryDir directory;
+        LocalSkinDialog dialog(directory.filePath("skin"),"Tester");
+        dialog.resize(640,450);dialog.show();QApplication::processEvents();
+        auto* scroll=dialog.findChild<QScrollArea*>("localSkinControls");
+        auto* privacy=dialog.findChild<QLabel*>("localSkinPrivacy");
+        QVERIFY(scroll&&privacy);QVERIFY(scroll->verticalScrollBar()->maximum()>0);
+        scroll->ensureWidgetVisible(privacy);QApplication::processEvents();
+        const auto top=privacy->mapTo(scroll->viewport(),QPoint(0,0));
+        QVERIFY(top.y()>=0);QVERIFY(top.y()+privacy->height()<=scroll->viewport()->height());
+        dialog.reject();QVERIFY(!QFileInfo::exists(directory.filePath("skin")));
     }
     void modelPaintUndoRotationAndThemes()
     {

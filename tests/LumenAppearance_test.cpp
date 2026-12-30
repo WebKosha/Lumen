@@ -322,15 +322,19 @@ class LumenAppearanceTest : public QObject {
         container.addTelegramLink();
         container.addTelegramLink();
         QCOMPARE(container.findChildren<QToolButton*>("lumenTelegramLink").size(), 1);
+        QCOMPARE(container.findChildren<QToolButton*>("lumenGithubLink").size(), 1);
         container.resize(1100, 900);
         container.show();
         QApplication::processEvents();
         auto* telegram = container.findChild<QToolButton*>("lumenTelegramLink");
+        auto* github = container.findChild<QToolButton*>("lumenGithubLink");
         auto* toggle = container.findChild<QPushButton*>("mcpServerEnabled");
         auto* openCode = container.findChild<QPushButton*>("mcpConfigureOpenCode");
-        QVERIFY(telegram && toggle && openCode);
+        QVERIFY(telegram && github && toggle && openCode);
         QCOMPARE(telegram->toolTip(), QStringLiteral("Telegram — @Project_Lumen"));
         QCOMPARE(telegram->accessibleName(), telegram->toolTip());
+        QCOMPARE(github->toolTip(), QStringLiteral("GitHub — WebKosha/Lumen"));
+        QCOMPARE(github->accessibleName(), github->toolTip());
         QVERIFY(toggle->isCheckable());
         QVERIFY(!toggle->isChecked());
         QVERIFY(!toggle->autoDefault());
@@ -341,8 +345,12 @@ class LumenAppearanceTest : public QObject {
         QVERIFY(openCode->text().contains("OpenCode"));
         QVERIFY(openCode->height() >= 30);
         const auto telegramRect = QRect(telegram->mapTo(&container, QPoint()), telegram->size());
+        const auto githubRect = QRect(github->mapTo(&container, QPoint()), github->size());
         const auto pageRect = QRect(toggle->mapTo(&container, QPoint()), toggle->size());
         QVERIFY(telegramRect.right() < pageRect.left());
+        QVERIFY(telegramRect.right() < githubRect.left());
+        QVERIFY(githubRect.right() < pageRect.left());
+        QCOMPARE(githubRect.top(), telegramRect.top());
         QVERIFY(telegramRect.bottom() >= container.height() - 20);
         auto hasColor = [](const QImage& image, const QColor& color) {
             for (int y = 0; y < image.height(); ++y)
@@ -354,6 +362,7 @@ class LumenAppearanceTest : public QObject {
         QVERIFY(hasColor(off, theme.colors["panel"]));
         QVERIFY(hasColor(off, theme.colors["border"]));
         QVERIFY(hasColor(telegram->grab().toImage(), QColor(Qt::white)));
+        QVERIFY(hasColor(github->grab().toImage(), QColor(Qt::white)));
         const auto offText = toggle->text();
         QTest::mouseClick(toggle, Qt::LeftButton, Qt::NoModifier, toggle->rect().center());
         QVERIFY(toggle->isChecked());
@@ -372,6 +381,8 @@ class LumenAppearanceTest : public QObject {
         const auto resetUrlHandler = qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
         QTest::mouseClick(telegram, Qt::LeftButton, Qt::NoModifier, telegram->rect().center());
         QCOMPARE(receiver.lastUrl, QUrl("https://t.me/Project_Lumen"));
+        QTest::mouseClick(github, Qt::LeftButton, Qt::NoModifier, github->rect().center());
+        QCOMPARE(receiver.lastUrl, QUrl("https://github.com/WebKosha/Lumen"));
         container.close();
     }
     void amoledIsDefaultAndFreesmThemeIsSecondary()

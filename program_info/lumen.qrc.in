@@ -6,6 +6,7 @@
         <file alias="branding/lumen-icon.png">@CMAKE_CURRENT_SOURCE_DIR@/branding/lumen-icon.png</file>
         <file alias="branding/opencode.svg">@CMAKE_CURRENT_SOURCE_DIR@/branding/opencode.svg</file>
         <file alias="branding/telegram-white.svg">@CMAKE_CURRENT_SOURCE_DIR@/branding/telegram-white.svg</file>
+        <file alias="branding/github-white.svg">@CMAKE_CURRENT_SOURCE_DIR@/branding/github-white.svg</file>
         <file alias="translations/catalog-ru.json">@CMAKE_CURRENT_SOURCE_DIR@/translations/catalog-ru.json</file>
         <file alias="translations/catalog-uk.json">@CMAKE_CURRENT_SOURCE_DIR@/translations/catalog-uk.json</file>
         <file alias="translations/lumen-strings.json">@CMAKE_CURRENT_SOURCE_DIR@/translations/lumen-strings.json</file>

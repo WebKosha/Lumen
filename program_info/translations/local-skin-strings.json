@@ -12,6 +12,8 @@
   "Color picker": ["Color picker", "Пипетка", "Піпетка"],
   "Tool": ["Tool", "Инструмент", "Інструмент"],
   "Brush size": ["Brush size", "Размер кисти", "Розмір пензля"],
+  "Color": ["Color", "Цвет", "Колір"],
+  "View": ["View", "Вид", "Вигляд"],
   "Classic (Steve)": ["Classic (Steve)", "Обычный (Steve)", "Звичайний (Steve)"],
   "Slim (Alex)": ["Slim (Alex)", "Тонкие руки (Alex)", "Тонкі руки (Alex)"],
   "Model": ["Model", "Модель", "Модель"],
